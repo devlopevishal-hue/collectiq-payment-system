@@ -1,5 +1,5 @@
 // CollectIQ Progressive Web App Service Worker
-const VERSION = '6.39.2';
+const VERSION = '6.40.0';
 const CACHE_NAME = 'collectiq-v' + VERSION;
 const APP_FILES = [
   'styles.css', 'mobile-app.css',

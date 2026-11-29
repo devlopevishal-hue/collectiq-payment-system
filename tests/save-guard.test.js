@@ -85,3 +85,25 @@ test('backupPayload: missing collections become empty lists', () => {
 test('backupFileName: date and time so backups never overwrite each other', () => {
   assert.equal(G.backupFileName(new Date('2026-10-27T09:05:00')), 'collectiq-backup-2026-10-27-0905.json');
 });
+
+test('dropOldCopies: removes the old big party/payment copies and frees the space', () => {
+  const s = fakeStorage(100);
+  s.getItem = k => (k in s.data ? s.data[k] : null);
+  s.removeItem = k => { delete s.data[k]; };
+  s.data.collectiq_markas_v4 = 'x'.repeat(60);
+  s.data.collectiq_rokad_v4 = 'y'.repeat(20);
+  s.data.collectiq_current_user = 'me';
+  // Full: a small key cannot be saved while the old copy is there.
+  assert.equal(G.safeSet(s, 'collectiq_help_tickets_v4', 'z'.repeat(15)).full, true);
+  const removed = G.dropOldCopies(s);
+  assert.deepEqual(removed.sort(), ['collectiq_markas_v4', 'collectiq_rokad_v4']);
+  assert.equal(s.data.collectiq_current_user, 'me');
+  assert.equal(G.safeSet(s, 'collectiq_help_tickets_v4', 'z'.repeat(15)).ok, true);
+});
+
+test('dropOldCopies: covers every old copy name and never throws', () => {
+  assert.deepEqual([...G.OLD_BIG_KEYS].sort(), ['collectiq_markas_v3', 'collectiq_markas_v4', 'collectiq_rojkad_v3', 'collectiq_rokad_v4']);
+  assert.deepEqual(G.dropOldCopies(null), []);
+  const broken = { getItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
+  assert.deepEqual(G.dropOldCopies(broken), []);
+});

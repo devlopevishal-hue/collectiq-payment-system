@@ -58,7 +58,23 @@
     return `collectiq-backup-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
   }
 
-  const api = { isQuotaError, safeSet, cloudErrorText, backupPayload, backupFileName };
+  // The party list and payments used to be copied into this browser's small
+  // storage (about 5 MB). They outgrew it and filled it up, so nothing else
+  // could be saved. They now come straight from the live database; the old
+  // copies are removed to free the space. Returns the keys that were removed.
+  const OLD_BIG_KEYS = ['collectiq_markas_v4', 'collectiq_rokad_v4', 'collectiq_markas_v3', 'collectiq_rojkad_v3'];
+  function dropOldCopies(storage) {
+    const removed = [];
+    if (!storage) return removed;
+    OLD_BIG_KEYS.forEach(key => {
+      try {
+        if (storage.getItem(key) !== null) { storage.removeItem(key); removed.push(key); }
+      } catch (e) { /* blocked storage: nothing to free */ }
+    });
+    return removed;
+  }
+
+  const api = { isQuotaError, safeSet, cloudErrorText, backupPayload, backupFileName, dropOldCopies, OLD_BIG_KEYS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SaveGuard = api;
 })(typeof window !== 'undefined' ? window : globalThis);

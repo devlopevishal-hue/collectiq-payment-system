@@ -575,52 +575,18 @@ window.downloadBackup = downloadBackup;
 
 // This device's browser copy of the data. If the browser storage is full, say so
 // once and carry on, so the change still goes to the live database.
+// Only small things are kept here (login, staff names, settings, help tickets,
+// saves waiting for the internet). The party list and payments are NOT copied
+// into the browser any more: they come straight from the live database.
 let storageFullWarned = false;
-// The party list and payments are several MB. Phone browsers (Safari ~5 MB) often
-// cannot hold them; once that happens we stop re-writing them for this session
-// instead of re-serialising megabytes on every save and nagging the user.
-const BIG_OFFLINE_KEYS = ['collectiq_markas_v4', 'collectiq_rokad_v4'];
-let bigOfflineCopyFull = false;
 function localSet(key, value) {
   const r = SaveGuard.safeSet(window.localStorage, key, value);
-  if (!r.ok && r.full) {
-    if (BIG_OFFLINE_KEYS.includes(key)) {
-      bigOfflineCopyFull = true;
-      console.info('[CollectIQ] Offline copy of ' + key + ' is too big for this browser; the live database still has every change.');
-    } else if (!storageFullWarned) {
-      storageFullWarned = true;
-      toast("⚠️ This device's browser storage is full. Changes still go to the live database, but the offline copy on this device may be old.", 9000);
-    }
+  if (!r.ok && r.full && !storageFullWarned) {
+    storageFullWarned = true;
+    toast("⚠️ This device's browser storage is full. Changes still go to the live database, but the offline copy on this device may be old.", 9000);
   }
   return r.ok;
 }
-
-// Writing the big offline copy is slow (MBs of JSON, a visible freeze on phones),
-// so it is never done while someone is using the screen: changes only mark it out
-// of date, and it is written when the app goes to the background (switching apps,
-// locking the phone), or after a minute of the app sitting idle.
-let bigOfflineDirty = false;
-let bigOfflineTimer = null;
-function writeBigOfflineCopy() {
-  if (bigOfflineTimer) { clearTimeout(bigOfflineTimer); bigOfflineTimer = null; }
-  if (!bigOfflineDirty || bigOfflineCopyFull) return;
-  bigOfflineDirty = false;
-  localSet('collectiq_markas_v4', JSON.stringify(markas));
-  if (bigOfflineCopyFull) return;
-  localSet('collectiq_rokad_v4', JSON.stringify(payments));
-}
-function scheduleBigOfflineCopy() {
-  if (bigOfflineCopyFull) return;
-  bigOfflineDirty = true;
-  if (bigOfflineTimer) clearTimeout(bigOfflineTimer);
-  bigOfflineTimer = setTimeout(() => {
-    bigOfflineTimer = null;
-    if (typeof requestIdleCallback === 'function') requestIdleCallback(writeBigOfflineCopy, { timeout: 10000 });
-    else writeBigOfflineCopy();
-  }, 60000);
-}
-document.addEventListener('visibilitychange', () => { if (document.hidden) writeBigOfflineCopy(); });
-window.addEventListener('pagehide', writeBigOfflineCopy);
 
 // A save the live database did not take is shown on screen, not only in the console.
 let lastCloudErrorAt = 0;
@@ -638,7 +604,6 @@ function save(skipRemoteSync = false) {
   window.markas = markas;
   window.helpTickets = helpTickets;
   window.users = users;
-  scheduleBigOfflineCopy();
   localSet('collectiq_help_tickets_v4', JSON.stringify(helpTickets));
   localSet('collectiq_master_followpers_v4', JSON.stringify(masterFollowpers));
   localSet('collectiq_master_crrs_v4', JSON.stringify(masterCrrs));
@@ -764,48 +729,13 @@ function load() {
       masterCrrs = { ...DEFAULT_MASTER_CRR };
     }
 
-    const v4 = localStorage.getItem('collectiq_markas_v4');
-    if (v4) {
-      try {
-        const parsed = JSON.parse(v4);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          markas = parsed;
-        } else {
-          markas = [];
-        }
-      } catch(e) {
-        markas = [];
-      }
-    } else {
-      markas = [];
-    }
-    
-    markas.forEach(m => {
-      if (!m.escalations) m.escalations = [];
-      if (!m.history) m.history = [];
-      if (!m.bills) m.bills = [];
-      if (!m.fmsTasks) m.fmsTasks = [];
-      if (!m.owner || m.owner === 'Unassigned') {
-        const defaultOwner = getMasterFollowper(m.master);
-        if (defaultOwner && defaultOwner !== 'Unassigned') {
-          m.owner = defaultOwner;
-        }
-      }
-      if (!m.crr || m.crr === 'Unassigned') {
-        const defaultCrr = getMasterCrr(m.master);
-        if (defaultCrr && defaultCrr !== 'Unassigned') {
-          m.crr = defaultCrr;
-        }
-      }
-    });
-
-    const p4 = localStorage.getItem('collectiq_rokad_v4');
-    if (p4) {
-      payments = JSON.parse(p4);
-    } else {
-      const p3 = localStorage.getItem('collectiq_rojkad_v3');
-      if (p3) payments = JSON.parse(p3);
-    }
+    // Parties and payments come straight from the live database (it fills them
+    // in a few seconds after login). The old copies this browser used to keep
+    // are removed here: they filled its storage so nothing else could be saved.
+    const freed = SaveGuard.dropOldCopies(window.localStorage);
+    if (freed.length) console.info('[CollectIQ] Removed the old browser copy (' + freed.join(', ') + '); data now comes from the live database.');
+    markas = [];
+    payments = [];
 
     const ht4 = localStorage.getItem('collectiq_help_tickets_v4');
     if (ht4) {
@@ -9102,7 +9032,6 @@ function initFirebase() {
       });
 
       if (showCloudParties()) {
-        scheduleBigOfflineCopy();
         renderAllLive();
       }
       updateDbStatusBadge('firebase');
@@ -9171,7 +9100,6 @@ function initFirebase() {
         }
       });
       if (hasChanges) {
-        scheduleBigOfflineCopy();
         renderAllLive();
       }
     }, err => {
