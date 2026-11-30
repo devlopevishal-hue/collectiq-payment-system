@@ -227,7 +227,38 @@
     return { keeper, moves };
   }
 
-  const api = { normKey, partyKey, checkParties, findSharedIds, placeCloudDoc, shownParties, fewerBillsThanFile, planIdSplit, sharedNameSet, findParty, partyOfPayment, paymentBelongs, partyLabel };
+  // Parties with unpaid bills that an outstanding report did not list. A full
+  // ERP report leaves a party out only when it owes nothing, so these were
+  // most likely paid in full in the ERP; a part report (one master only)
+  // leaves out parties that still owe, so the list is checked by a person.
+  // seenIds: ids of the parties the report matched. Oldest due first.
+  function missingFromReport(list, seenIds) {
+    const seen = new Set([...(seenIds || [])].map(String));
+    const parties = [];
+    let withDues = 0;
+    (list || []).forEach(m => {
+      if (!m || !m.id) return;
+      const open = (m.bills || []).filter(b => b && Number(b.balance) > 0);
+      if (!open.length) return;
+      withDues++;
+      if (seen.has(String(m.id))) return;
+      const dues = open.map(b => String(b.policyDate || b.firstDate || '')).filter(Boolean).sort();
+      parties.push({
+        id: m.id,
+        marka: m.marka,
+        markaCode: m.markaCode || '',
+        master: m.master,
+        amount: open.reduce((s, b) => s + Number(b.balance), 0),
+        bills: open.length,
+        oldestDue: dues[0] || '',
+        casePpl: !!m.casePpl
+      });
+    });
+    parties.sort((a, b) => (a.oldestDue || '9999').localeCompare(b.oldestDue || '9999') || String(a.marka).localeCompare(String(b.marka)));
+    return { parties, seen: withDues - parties.length, withDues };
+  }
+
+  const api = { missingFromReport, normKey, partyKey, checkParties, findSharedIds, placeCloudDoc, shownParties, fewerBillsThanFile, planIdSplit, sharedNameSet, findParty, partyOfPayment, paymentBelongs, partyLabel };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PartyCheck = api;
 })(typeof window !== 'undefined' ? window : globalThis);

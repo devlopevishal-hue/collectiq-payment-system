@@ -203,3 +203,36 @@ test('shownParties: one copy per party, the same on every device whatever the or
   assert.deepEqual(ids(copies), ['a1', 'k1', 'munw']);
   assert.deepEqual(ids([...copies].reverse()), ['a1', 'k1', 'munw']);
 });
+
+// ---- Parties an ERP outstanding report did not list ----
+test('missingFromReport: parties with unpaid bills that the file did not list, oldest due first', () => {
+  const list = [
+    { id: 'seen', marka: 'SEEN', master: 'M1', bills: [{ balance: 900, firstDate: '2026-01-01' }] },
+    { id: 'old', marka: 'CREPE KING', markaCode: 'GCK', master: 'GUDDU MASTER', bills: [
+      { balance: 451655, firstDate: '2022-08-01', policyDate: '2022-09-08' },
+      { balance: 1000, firstDate: '2023-01-01' },
+      { balance: 0, firstDate: '2021-01-01' },
+      { balance: -5000, firstDate: '2024-01-01', policyName: 'ADVANCE PAYMENT' }
+    ] },
+    { id: 'newer', marka: 'DEVYASH', master: 'PAPPU MASTER', bills: [{ balance: 200, firstDate: '2023-02-06' }] },
+    { id: 'paid', marka: 'PAID UP', master: 'M1', bills: [{ balance: 0, firstDate: '2020-01-01' }] },
+    { id: 'ppl', marka: 'IN CASE', master: 'M2', casePpl: { date: '2026-10-01' }, bills: [{ balance: 50, firstDate: '2025-01-01' }] },
+    null
+  ];
+  const out = P.missingFromReport(list, new Set(['seen']));
+  assert.deepEqual(out.parties.map(p => p.id), ['old', 'newer', 'ppl']);
+  const old = out.parties[0];
+  assert.equal(old.amount, 452655, 'unpaid bills only; the advance is not counted');
+  assert.equal(old.bills, 2);
+  assert.equal(old.oldestDue, '2022-09-08');
+  assert.equal(old.casePpl, false);
+  assert.equal(out.parties[2].casePpl, true);
+  assert.equal(out.seen, 1);
+  assert.equal(out.withDues, 4, 'parties with unpaid bills: 1 in the file + 3 missing');
+});
+
+test('missingFromReport: nothing missing, and ids compared as text', () => {
+  const out = P.missingFromReport([{ id: 7, marka: 'A', master: 'M', bills: [{ balance: 5, firstDate: '2026-01-01' }] }], new Set(['7']));
+  assert.deepEqual(out.parties, []);
+  assert.equal(out.seen, 1);
+});

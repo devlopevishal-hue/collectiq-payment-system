@@ -2083,6 +2083,7 @@ function locks() {
           </td>
           <td class="col-oldest" data-label="First Due Date"><span class="m-val">${fmt(oldest)}</span></td>
           <td class="col-lockdate" data-label="GP Lock Date"><span class="m-val" style="color:#991b1b; font-weight:800;">${fmt(gpLockDate)} (${daysLocked}d ago)</span></td>
+          <td class="col-days hide-on-mobile" data-label="Overdue Days"><span class="m-val" style="color:#991b1b; font-weight:800;">${totalOverdueDays} days</span></td>
           <td class="money col-balance" data-label="Total Outstanding"><span class="m-val" style="font-size:15px; font-weight:800; color:#b91c1c;">${money(totalOutstanding(m))}</span></td>
           <td class="col-owner" data-label="Followper"><span class="m-val">${escapeHtml(ownerOf(m))}</span></td>
           <td class="col-hod" data-label="HOD Directive" style="max-width:100%;"><div class="m-val">${hodBadge}</div></td>
@@ -7235,6 +7236,7 @@ function processImportedRows(rawInput, fileName = 'Imported File') {
   let addedBills = 0;
   let updatedBills = 0;
   let clearedBills = 0;
+  const seenIds = new Set(); // parties this file listed
 
   markaMap.forEach((data, cleanMarkaKey) => {
     const targetMarkaName = data.marka;
@@ -7245,6 +7247,7 @@ function processImportedRows(rawInput, fileName = 'Imported File') {
       if (sameName.length === 1) m = sameName[0];
     }
     if (m) {
+      seenIds.add(String(m.id));
       const matchedBillIds = new Set();
       data.bills.forEach((newBill) => {
         const existingBill = (m.bills || []).find(b => 
@@ -7340,6 +7343,7 @@ function processImportedRows(rawInput, fileName = 'Imported File') {
         escalations: []
       });
       const added = markas[markas.length - 1];
+      seenIds.add(String(added.id));
       added.nextDate = autoNextDate(added, 1);
     }
     updated++;
@@ -7352,7 +7356,79 @@ function processImportedRows(rawInput, fileName = 'Imported File') {
   switchView('schedule');
 
   toast(`✓ Successfully imported ${updated} Markas (${totalBillsCount} bills processed) from ${fileName}!`);
+
+  // Parties that still owe in the app but were not in this file: shown for a
+  // person to check and clear (never cleared on their own).
+  if (syncMode === 'sync') {
+    const missing = PartyCheck.missingFromReport(markas, seenIds);
+    if (missing.parties.length) openErpMissingReview(missing.parties, fileName, seenIds.size);
+  }
 }
+
+// ---- Parties an ERP outstanding file did not list ----
+let erpMissingList = [];
+function openErpMissingReview(parties, fileName, seenCount) {
+  erpMissingList = parties;
+  const total = parties.reduce((s, p) => s + p.amount, 0);
+  const share = seenCount + parties.length ? Math.round((seenCount / (seenCount + parties.length)) * 100) : 0;
+  const partial = share < 60;
+  const box = document.getElementById('erpMissingBody');
+  if (!box) return;
+  const rows = parties.map((p, i) => {
+    const d = p.oldestDue ? days(p.oldestDue) : 0;
+    return `<tr>
+      <td><input type="checkbox" class="erp-missing-pick" data-i="${i}" ${p.casePpl ? '' : 'checked'} aria-label="Clear ${escapeHtml(p.marka)}"></td>
+      <td><b>${escapeHtml(p.markaCode || '')}</b> ${escapeHtml(p.marka || '')}${p.casePpl ? ' <small style="color:#a86915;">(Case / PPL)</small>' : ''}<br><small style="color:#6d827a;">${escapeHtml(p.master || '')}</small></td>
+      <td style="text-align:right;">${money(p.amount)}<br><small style="color:#6d827a;">${p.bills} bill${p.bills === 1 ? '' : 's'}</small></td>
+      <td>${fmt(p.oldestDue)}<br><small style="color:#6d827a;">${d > 0 ? d + ' days' : ''}</small></td>
+    </tr>`;
+  }).join('');
+  box.innerHTML = `
+    <p class="modal-copy"><b>${parties.length}</b> parties still owe <b>${money(total)}</b> in CollectIQ but are <b>not in "${escapeHtml(fileName)}"</b>.
+      A full ERP outstanding report leaves a party out only when it owes nothing, so these were most likely paid in full in the ERP.</p>
+    ${partial ? `<p class="modal-copy" style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:8px 10px;border-radius:6px;">⚠️ This file listed only ${seenCount} of ${seenCount + parties.length} parties with dues (${share}%). It may be a part report (one master only). Clear only parties you have checked in the ERP.</p>` : ''}
+    <p class="modal-copy">Tick the parties whose dues are ₹0 in the ERP. Their bills are marked cleared and a "Bills Cleared in ERP" line goes in their history. Untick anything you are not sure about; nothing is cleared until you press the button.</p>
+    <div style="display:flex;gap:8px;align-items:center;margin:6px 0;">
+      <label style="font-size:13px;display:inline-flex;gap:6px;align-items:center;margin:0;"><input type="checkbox" style="width:auto;margin:0;" id="erpMissingAll" onchange="toggleErpMissingAll(this.checked)" ${partial ? '' : 'checked'}> Select all</label>
+    </div>
+    <div style="max-height:46vh;overflow:auto;border:1px solid #dfe7e3;border-radius:8px;">
+      <table style="width:100%;font-size:13px;"><thead><tr><th></th><th>Party / Master</th><th style="text-align:right;">Unpaid</th><th>Oldest due</th></tr></thead><tbody>${rows}</tbody></table>
+    </div>`;
+  if (partial) box.querySelectorAll('.erp-missing-pick').forEach(c => { c.checked = false; });
+  openModal('erpMissingModal');
+}
+window.openErpMissingReview = openErpMissingReview;
+
+function toggleErpMissingAll(on) {
+  document.querySelectorAll('#erpMissingBody .erp-missing-pick').forEach(c => { c.checked = on; });
+}
+window.toggleErpMissingAll = toggleErpMissingAll;
+
+function clearErpMissingParties() {
+  const picked = [...document.querySelectorAll('#erpMissingBody .erp-missing-pick')]
+    .filter(c => c.checked).map(c => erpMissingList[Number(c.dataset.i)]).filter(Boolean);
+  if (!picked.length) return toast('Tick at least one party to clear.', 5000);
+  if (!liveToolAllowed('clear the bills of parties missing from the ERP file')) return;
+  const total = picked.reduce((s, p) => s + p.amount, 0);
+  if (!confirm(`Mark the unpaid bills of ${picked.length} parties (${money(total)}) as cleared in the ERP?\n\nEach party gets a "Bills Cleared in ERP" line in its history. Check these parties are ₹0 in the ERP first.`)) return;
+  const now = iso(new Date());
+  let done = 0;
+  picked.forEach(p => {
+    const m = markas.find(x => String(x.id) === String(p.id));
+    if (!m) return;
+    const cleared = [];
+    (m.bills || []).forEach(b => {
+      if (Number(b.balance) > 0) { cleared.push({ amount: Number(b.balance), billNos: b.billNos || [] }); b.balance = 0; }
+    });
+    if (cleared.length) { FollowupActions.noteErpClear(m, { date: now, today: now, bills: cleared, money }); done++; }
+  });
+  save();
+  saveAllMarkasCloud(markas);
+  closeModal('erpMissingModal');
+  renderAll();
+  toast(`✓ Bills cleared for ${done} parties (${money(total)}). Each has a "Bills Cleared in ERP" line in its history.`, 9000);
+}
+window.clearErpMissingParties = clearErpMissingParties;
 
 async function clearAllData() {
   const isMasterAdmin = !!currentUser && currentUser.role === 'admin';
