@@ -174,3 +174,56 @@ test('every task tab shows Master right after Party Name', () => {
     tab(out, name).forEach(r => assert.equal(r.Master, 'BABLU SHERA MASTER', name));
   });
 });
+
+// ---- Dues cleared in the ERP (outstanding sync) ----
+const LATE_NOV = '2026-11-30';
+function erpCleared(extra = {}) {
+  return party({
+    nextDate: '2026-12-01',
+    bills: [{ id: 'n', balance: 73523, firstDate: '2026-11-16', policyDate: '2026-11-16' }],
+    history: [
+      { date: '2026-11-07', followper: 'Surendra', type: 'followup', mode: 'Phone call', status: 'Promise to Pay', next: '2026-11-20' },
+      { date: '2026-11-18', followper: 'ERP Sync', type: 'erp-clear', status: 'Bills Cleared in ERP', clearedAmount: 50000, remark: 'cleared' }
+    ],
+    ...extra
+  });
+}
+
+test('follow-ups: a plan whose dues were cleared in the ERP before its date is "Paid in ERP", not scored; the new date is Auto date', () => {
+  const rows = tab(SE.buildSheet({ markas: [erpCleared()], config, today: LATE_NOV }), 'Follow Up Schedule');
+  const old = rows.find(r => r['Next Followup Date/ plan Date'] === '2026-11-20');
+  assert.equal(old.Result, 'Paid in ERP');
+  assert.equal(old.Score, '');
+  assert.equal(old.Doer, 'Surendra');
+  assert.equal(old['Actual Date'], '2026-11-18');
+  const open = rows.find(r => r['Next Followup Date/ plan Date'] === '2026-12-01');
+  assert.equal(open.Result, 'Auto date');
+  assert.equal(rows.length, 2, 'the ERP line itself is not a contact');
+  assert.equal(tab(SE.buildSheet({ markas: [erpCleared()], config, today: LATE_NOV }), 'Score').filter(r => r.Tab === 'Follow Up Schedule').length, 0);
+});
+
+test('follow-ups: dues cleared in the ERP after the plan date had passed leave the missed plan scored', () => {
+  const m = erpCleared();
+  m.history[1].date = '2026-11-25';
+  const rows = tab(SE.buildSheet({ markas: [m], config, today: LATE_NOV }), 'Follow Up Schedule');
+  const old = rows.find(r => r['Next Followup Date/ plan Date'] === '2026-11-20');
+  assert.equal(old.Score, 0);
+});
+
+test('follow-ups: an ERP clear between two calls closes that plan as Paid in ERP', () => {
+  const m = erpCleared();
+  m.history.push({ date: '2026-11-24', followper: 'Surendra', type: 'followup', mode: 'Phone call', status: 'Call', next: '2026-12-05' });
+  const rows = tab(SE.buildSheet({ markas: [m], config, today: LATE_NOV }), 'Follow Up Schedule');
+  assert.equal(rows.find(r => r['Next Followup Date/ plan Date'] === '2026-11-20').Result, 'Paid in ERP');
+  assert.equal(rows.find(r => r['Next Followup Date/ plan Date'] === '2026-12-05').Result, 'Not due');
+});
+
+test('FMS: a step done for the old dues does not count for a bill raised after it', () => {
+  const m = erpCleared({ fmsTasks: [{ taskCode: 'FMS-1', dueDate: '2026-10-01', actualDate: '2026-10-05', completedBy: 'Accounts' }] });
+  const f1 = tab(SE.buildSheet({ markas: [m], config, today: LATE_NOV }), 'FMS Pre-planned').find(r => r['Stage stage'].startsWith('FMS-1'));
+  assert.equal(f1['Next Followup Date/ plan Date'], '2026-11-18');
+  assert.equal(f1['Actual Date'], '');
+  assert.equal(f1.Score, 0);
+  const h = erpCleared({ history: [{ date: '2026-10-05', followper: 'Accounts', status: 'FMS Task Completed', remark: '[FMS-1 COMPLETED] x' }] });
+  assert.equal(tab(SE.buildSheet({ markas: [h], config, today: LATE_NOV }), 'FMS Pre-planned').find(r => r['Stage stage'].startsWith('FMS-1'))['Actual Date'], '');
+});

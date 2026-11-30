@@ -501,7 +501,73 @@
     return target && target > min ? target : min;
   }
 
-  const api = { applyCaseFollowup, resumeCaseFollowup, CASE_STATUS, applyPtpFollowup, checkFollowupDates, defaultNextDate, DEFAULT_NEXT_DAYS, autoNextDate, DAYS_BEFORE_DUE, applyPaymentFollowup, applyComplaintFollowup, completeFmsTask, FMS_DEFINITIONS, CONTACT_MODES, PAY_MODES, COMPLAINT_STATUS };
+  // The bill the FMS steps run from: the open bill due first. `base` is its due
+  // date (the steps are planned from it), `start` the day the bill was raised.
+  function fmsCycle(bills) {
+    let first = null;
+    (bills || []).forEach(b => {
+      if (!b || !(Number(b.balance) > 0)) return;
+      const due = text(b.policyDate) || text(b.firstDate);
+      if (ISO_DATE.test(due) && (!first || due < first.due)) first = { due, raised: text(b.firstDate) || due };
+    });
+    return first ? { base: first.due, start: first.raised } : { base: '', start: '' };
+  }
+
+  // A step done for these dues counts; a step done before the bill it would run
+  // from was even raised was for older dues (already paid) and does not.
+  function fmsDoneInCycle(done, cycle) {
+    if (!done || !cycle || !cycle.base) return false;
+    if (text(done.dueDate) && text(done.dueDate) === cycle.base) return true;
+    const when = text(done.actualDate).slice(0, 10);
+    return !!when && when >= cycle.start;
+  }
+
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function showDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text(iso));
+    return m ? `${m[3]}-${MONTHS[Number(m[2]) - 1]}-${m[1]}` : text(iso);
+  }
+
+  // Bills the ERP no longer lists (paid or settled there) that an outstanding
+  // sync has just marked cleared. One history line says so; it has no amount
+  // and no next date of its own, so it is never read as a payment or a call.
+  // The next follow-up is planned again from the bills still open, so a date
+  // set for the old dues does not make the party overdue on a new bill; a
+  // later date someone already set is kept. bills: [{ amount, billNos }].
+  function noteErpClear(marka, { date, today, bills, money }) {
+    const cleared = (bills || []).filter(b => b && Number(b.amount) > 0);
+    if (!marka || !cleared.length) return null;
+    const show = money || (n => String(n));
+    const total = cleared.reduce((s, b) => s + Number(b.amount), 0);
+    const billNos = [...new Set(cleared.flatMap(b => b.billNos || []).map(text).filter(Boolean))];
+    let next;
+    if (marka.casePpl) next = text(marka.nextDate);
+    else if (outstanding(marka) <= 0) next = '';
+    else {
+      const plan = autoNextDate(fmsCycle(marka.bills).base, today, 1);
+      const set = text(marka.nextDate);
+      next = set && set > plan ? set : plan;
+    }
+    marka.nextDate = next;
+    const what = `${cleared.length} bill${cleared.length === 1 ? '' : 's'} worth ${show(total)}${billNos.length ? ` (${billNos.join(', ')})` : ''}`;
+    const after = marka.casePpl ? 'Party is in Case / PPL.'
+      : next ? `Next follow-up planned for ${showDate(next)} from the bills still open.`
+      : 'No dues left; follow-up closed.';
+    const entry = {
+      type: 'erp-clear',
+      date,
+      followper: 'ERP Sync',
+      status: 'Bills Cleared in ERP',
+      remark: `${what} no longer in the ERP outstanding report, so marked cleared (paid or settled in the ERP). ${after}`,
+      clearedAmount: total,
+      billNos
+    };
+    if (!marka.history) marka.history = [];
+    marka.history.push(entry);
+    return { entry, total, next };
+  }
+
+  const api = { applyCaseFollowup, resumeCaseFollowup, CASE_STATUS, applyPtpFollowup, checkFollowupDates, defaultNextDate, DEFAULT_NEXT_DAYS, autoNextDate, DAYS_BEFORE_DUE, applyPaymentFollowup, applyComplaintFollowup, completeFmsTask, FMS_DEFINITIONS, CONTACT_MODES, PAY_MODES, COMPLAINT_STATUS, noteErpClear, fmsCycle, fmsDoneInCycle };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FollowupActions = api;
 })(typeof window !== 'undefined' ? window : globalThis);

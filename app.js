@@ -998,19 +998,25 @@ function getFmsTasks(m) {
   const tasks = [];
   const todayIso = iso(today);
 
+  // A step done for older dues (before this bill was raised) does not count here.
+  const cycle = FollowupActions.fmsCycle(m.bills);
+  if (!cycle.base) cycle.base = baseDueDate;
+  if (!cycle.start) cycle.start = baseDueDate;
+
   FMS_DEFINITIONS.forEach(def => {
     const plannedDate = addDaysToIso(baseDueDate, def.offset);
-    
+
     // Check if task exists in m.fmsTasks (pick latest)
     let saved = [...(m.fmsTasks || [])].reverse().find(t => (t.taskCode === def.code || t.code === def.code));
-    
+    if (saved && (saved.actualDate || saved.dueDate) && !FollowupActions.fmsDoneInCycle(saved, cycle)) saved = null;
+
     // Also check if there is a matching history log entry
     if (!saved && m.history) {
-      const histMatch = [...m.history].reverse().find(h => 
-        (h.status === 'FMS Task Completed' || h.status === 'FMS Milestone' || h.status === 'FMS Milestone Done') && 
+      const histMatch = [...m.history].reverse().find(h =>
+        (h.status === 'FMS Task Completed' || h.status === 'FMS Milestone' || h.status === 'FMS Milestone Done') &&
         h.remark && (h.remark.includes(`[${def.code}`) || h.remark.includes(`[${def.code} COMPLETED]`))
       );
-      if (histMatch) {
+      if (histMatch && FollowupActions.fmsDoneInCycle({ actualDate: histMatch.date }, cycle)) {
         const isDelayed = histMatch.date > plannedDate;
         saved = {
           taskCode: def.code,
@@ -4915,7 +4921,7 @@ function renderHistoryTimeline(m) {
         <div style="margin: 4px 0 6px 0;">${meta}</div>
         <p style="margin: 4px 0; color:#334d43; line-height: 1.4;">${escapeHtml(h.remark || '')}</p>
       </div>
-      <time style="font-size:10px;">${h.next ? 'Next Planned: ' + fmt(h.next) : 'Closed'}</time>
+      <time style="font-size:10px;">${h.next ? 'Next Planned: ' + fmt(h.next) : h.type === 'erp-clear' ? 'From ERP sync' : 'Closed'}</time>
     </div>`;
   }).join('');
 }
@@ -7275,9 +7281,11 @@ function processImportedRows(rawInput, fileName = 'Imported File') {
       });
 
       // If in Sync mode: any bill in m.bills that was previously unpaid but not in the new report was settled in ERP
+      const erpCleared = [];
       if (syncMode === 'sync') {
         (m.bills || []).forEach(b => {
           if (!matchedBillIds.has(b.id) && b.balance > 0) {
+            erpCleared.push({ amount: b.balance, billNos: b.billNos || [] });
             b.balance = 0; // Mark settled/cleared
             clearedBills++;
           }
@@ -7292,6 +7300,12 @@ function processImportedRows(rawInput, fileName = 'Imported File') {
         m.nextDate = autoNextDate(m, 1);
       } else if (totalOutstanding(m) === 0) {
         m.nextDate = '';
+      }
+      // Dues paid in the ERP: say so in the party's history and plan the next
+      // follow-up from the bills still open (not the date set for the old dues).
+      if (erpCleared.length) {
+        const now = iso(new Date());
+        FollowupActions.noteErpClear(m, { date: now, today: now, bills: erpCleared, money });
       }
     } else {
       const existingOwner = markas.find(x => PartyCheck.normKey(x.master) === PartyCheck.normKey(data.master) &&

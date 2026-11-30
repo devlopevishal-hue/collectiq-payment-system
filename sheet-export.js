@@ -96,7 +96,16 @@
   // with the party, so they neither close nor open a follow-up.
   function isPartyContact(h) {
     const s = text(h.status);
-    return !/^FMS|Help Ticket|^Escalation/i.test(s) && !!text(h.followper);
+    return h.type !== 'erp-clear' && !/^FMS|Help Ticket|^Escalation/i.test(s) && !!text(h.followper);
+  }
+
+  // "Bills Cleared in ERP" lines (an outstanding sync found the dues paid in the
+  // ERP). A plan whose dues were paid before its date was not missed by the doer.
+  function erpClears(m) {
+    return (m.history || []).filter(h => h && h.type === 'erp-clear' && day(h.date));
+  }
+  function erpClearFor(clears, contactDate, plan) {
+    return clears.find(c => day(c.date) > contactDate && day(c.date) <= plan) || null;
   }
 
   // A next date typed by a person at a call or visit is a plan. Dates the app
@@ -121,6 +130,7 @@
     const events = (m.history || []).filter(h => day(h.date) && isPartyContact(h))
       .map((h, i) => ({ h, i })).sort((a, b) => (day(a.h.date) < day(b.h.date) ? -1 : day(a.h.date) > day(b.h.date) ? 1 : a.i - b.i))
       .map(x => x.h);
+    const clears = erpClears(m);
     events.forEach((h, i) => {
       const plan = day(h.next);
       if (!plan) return;
@@ -131,6 +141,11 @@
       const done = events.slice(i + 1).find(e => day(e.date) > day(h.date));
       if (!done) return; // the open plan comes from the party's current next date below
       const kind = isBadPlan(h) ? 'Bad date' : isPersonPlan(h) ? '' : 'Auto date';
+      const paid = kind === '' ? erpClearFor(clears, day(h.date), plan) : null;
+      if (paid && day(paid.date) <= day(done.date)) {
+        rows.push(followupRow(m, doer, plan, day(paid.date), paid, ctx.today, 'Paid in ERP'));
+        return;
+      }
       rows.push(followupRow(m, text(done.followper) || doer, plan, day(done.date), done, ctx.today, kind));
     });
     // The open plan: the next date set at the last call, or, when the last
@@ -138,7 +153,12 @@
     if (activeBills(m).length) {
       const last = events[events.length - 1];
       const openPlan = day(m.nextDate);
-      if (isPersonPlan(last)) {
+      const paid = isPersonPlan(last) && !isBadPlan(last) ? erpClearFor(clears, day(last.date), day(last.next)) : null;
+      if (paid) {
+        // Dues paid in the ERP before the plan date; the app planned a new date.
+        rows.push(followupRow(m, doer, day(last.next), day(paid.date), paid, ctx.today, 'Paid in ERP'));
+        if (openPlan && openPlan !== day(last.next)) rows.push(followupRow(m, doer, openPlan, '', null, ctx.today, 'Auto date'));
+      } else if (isPersonPlan(last)) {
         rows.push(followupRow(m, doer, day(last.next), '', null, ctx.today, isBadPlan(last) ? 'Bad date' : ''));
       } else if (openPlan && !(last && day(last.date) >= openPlan)) {
         rows.push(followupRow(m, doer, openPlan, '', null, ctx.today, 'Auto date'));
@@ -185,16 +205,29 @@
 
   // FMS milestones per party, from the oldest due date of its unpaid bills,
   // the same way getFmsTasks() in app.js builds them.
+  // A step done before the bill the steps run from was raised was for older
+  // dues (paid since), so it does not count for this bill. Same rule as
+  // FollowupActions.fmsDoneInCycle in the app.
+  function fmsCycleStart(m, base) {
+    const bill = activeBills(m).find(b => (day(b.policyDate) || day(b.firstDate)) === base);
+    return bill ? day(bill.firstDate) || base : base;
+  }
+  function inCycle(dueDate, actual, base, start) {
+    return !!actual && (day(dueDate) === base || actual >= start);
+  }
+
   function fmsRows(m, today) {
     const base = oldestDueDate(m);
     if (!base) return [];
+    const start = fmsCycleStart(m, base);
     return FMS_DEFINITIONS.map(def => {
       const plan = addDays(base, def.offset);
-      const saved = [...(m.fmsTasks || [])].reverse().find(t => t.taskCode === def.code || t.code === def.code);
+      let saved = [...(m.fmsTasks || [])].reverse().find(t => t.taskCode === def.code || t.code === def.code);
+      if (saved && !inCycle(saved.dueDate, day(saved.actualDate), base, start)) saved = null;
       let actual = saved ? day(saved.actualDate) : '';
       if (!actual) {
         const h = [...(m.history || [])].reverse().find(x => /^FMS (Task Completed|Milestone)/.test(text(x.status)) && text(x.remark).includes(`[${def.code}`));
-        if (h) actual = day(h.date);
+        if (h && inCycle('', day(h.date), base, start)) actual = day(h.date);
       }
       const doer = def.role === 'Master' ? text(m.master) || 'Master' : def.role;
       const s = score(plan, actual, today);

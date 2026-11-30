@@ -306,3 +306,84 @@ test('Case / PPL party stays off the schedule after a payment or promise, until 
   assert.equal(m.lastStatus, 'Follow-up Resumed');
   assert.ok(FA.resumeCaseFollowup(m, { date: '2026-10-03', nextDate: '2026-10-06' }).error);
 });
+
+// ---- Bills cleared by an ERP outstanding sync ----
+const rupees = n => '₹' + Number(n).toLocaleString('en-IN');
+function erpParty(extra = {}) {
+  return {
+    id: 'jbm', marka: 'JBM BHOJALRAM FABRICS', master: 'MANISH MASTER', owner: 'Girdharilal',
+    lastDate: '2026-11-07', nextDate: '2026-11-20',
+    bills: [
+      { id: 'old1', firstDate: '2026-09-01', policyDate: '2026-10-01', balance: 0, billNos: ['A/101'] },
+      { id: 'new1', firstDate: '2026-11-16', policyDate: '2026-11-16', balance: 73523, billNos: ['A/207'] }
+    ],
+    history: [{ type: 'followup', date: '2026-11-07', followper: 'Girdharilal', status: 'Promise to Pay', next: '2026-11-20' }],
+    fmsTasks: [], ...extra
+  };
+}
+
+test('noteErpClear: logs the cleared bills and re-plans a stale next date from the bills still open', () => {
+  const m = erpParty();
+  const out = FA.noteErpClear(m, { date: '2026-11-30', today: '2026-11-30', bills: [{ amount: 50000, billNos: ['A/101'] }], money: rupees });
+  const line = m.history[m.history.length - 1];
+  assert.equal(line.type, 'erp-clear');
+  assert.equal(line.status, 'Bills Cleared in ERP');
+  assert.equal(line.followper, 'ERP Sync');
+  assert.equal(line.clearedAmount, 50000);
+  assert.deepEqual(line.billNos, ['A/101']);
+  assert.equal(line.amount, undefined, 'not a payment amount: must not hide or double a real payment');
+  assert.equal(line.next, undefined, 'the app-made date is not a person plan');
+  assert.match(line.remark, /₹50,000/);
+  assert.equal(m.nextDate, '2026-12-01', 'new bill already due: tomorrow');
+  assert.equal(m.lastDate, '2026-11-07', 'a sync is not a contact with the party');
+  assert.equal(out.next, '2026-12-01');
+});
+
+test('noteErpClear: keeps a later date someone set, and moves an earlier one out to the new bill', () => {
+  const later = erpParty({ nextDate: '2026-12-20' });
+  later.bills[1].policyDate = '2026-12-10';
+  FA.noteErpClear(later, { date: '2026-11-30', today: '2026-11-30', bills: [{ amount: 1 }], money: rupees });
+  assert.equal(later.nextDate, '2026-12-20');
+
+  const earlier = erpParty({ nextDate: '2026-12-02' });
+  earlier.bills[1].policyDate = '2027-01-15';
+  FA.noteErpClear(earlier, { date: '2026-11-30', today: '2026-11-30', bills: [{ amount: 1 }], money: rupees });
+  assert.equal(earlier.nextDate, '2027-01-08', 'a week before the new bill is due');
+});
+
+test('noteErpClear: all dues cleared closes the follow-up; nothing cleared changes nothing; Case / PPL stays off the schedule', () => {
+  const paid = erpParty();
+  paid.bills[1].balance = 0;
+  FA.noteErpClear(paid, { date: '2026-11-30', today: '2026-11-30', bills: [{ amount: 73523 }], money: rupees });
+  assert.equal(paid.nextDate, '');
+  assert.match(paid.history[paid.history.length - 1].remark, /closed/i);
+
+  const same = erpParty();
+  const before = clone(same);
+  assert.equal(FA.noteErpClear(same, { date: '2026-11-30', today: '2026-11-30', bills: [], money: rupees }), null);
+  assert.deepEqual(same, before);
+
+  const ppl = erpParty({ casePpl: { date: '2026-11-01' }, nextDate: '' });
+  FA.noteErpClear(ppl, { date: '2026-11-30', today: '2026-11-30', bills: [{ amount: 5 }], money: rupees });
+  assert.equal(ppl.nextDate, '');
+});
+
+test('fmsDoneInCycle: a step done before the open bills existed belongs to the old dues', () => {
+  const bills = [
+    { firstDate: '2026-09-01', policyDate: '2026-10-01', balance: 0 },
+    { firstDate: '2026-11-16', policyDate: '2026-11-16', balance: 73523 }
+  ];
+  const cycle = FA.fmsCycle(bills);
+  assert.deepEqual(cycle, { base: '2026-11-16', start: '2026-11-16' });
+  assert.equal(FA.fmsDoneInCycle({ dueDate: '2026-10-01', actualDate: '2026-10-05' }, cycle), false, 'old dues');
+  assert.equal(FA.fmsDoneInCycle({ actualDate: '2026-10-05' }, cycle), false, 'old record without a due date');
+  assert.equal(FA.fmsDoneInCycle({ dueDate: '2026-11-16', actualDate: '2026-11-10' }, cycle), true, 'done for this due date');
+  assert.equal(FA.fmsDoneInCycle({ actualDate: '2026-11-20' }, cycle), true, 'done after the bill existed');
+  // Oldest bill paid, next one was already open when the step was done: still counts.
+  const shifted = FA.fmsCycle([
+    { firstDate: '2026-08-01', policyDate: '2026-09-01', balance: 0 },
+    { firstDate: '2026-08-20', policyDate: '2026-09-20', balance: 500 }
+  ]);
+  assert.equal(FA.fmsDoneInCycle({ dueDate: '2026-09-01', actualDate: '2026-09-05' }, shifted), true);
+  assert.deepEqual(FA.fmsCycle([{ firstDate: '2026-08-01', balance: 0 }]), { base: '', start: '' });
+});
