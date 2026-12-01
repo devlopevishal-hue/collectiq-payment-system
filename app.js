@@ -1949,12 +1949,12 @@ function scheduleDashHtml(active, tabOf) {
   })), iso(today));
   const n = v => Number(v).toLocaleString('en-IN');
   return `<div class="mdash-grid">
-    ${dashCard({ tone: 'amber', icon: '📞', label: 'Aaj karne hain', value: n(s.dueToday.count), sub: `parties · due ${money(s.dueToday.amount)}`, onclick: "scheduleTabClick('due')" })}
-    ${dashCard({ tone: 'red', icon: '⏰', label: 'Follow-up late', value: n(s.overdue.count), sub: `parties · due ${money(s.overdue.amount)}`, onclick: "scheduleTabClick('overdue')" })}
-    ${dashCard({ tone: 'blue', icon: '📅', label: 'Agle 7 din', value: n(s.next7.count), sub: `parties · ${money(s.next7.amount)}`, onclick: "scheduleTabClick('upcoming')" })}
-    ${dashCard({ tone: 'green', icon: '✅', label: 'Aaj ho gaye', value: n(s.doneToday.entries), sub: `entries · ${n(s.doneToday.parties)} parties` })}
-    ${dashCard({ tone: 'purple', icon: '🤝', label: 'Aaj ke promise', value: n(s.doneToday.ptp.count), sub: money(s.doneToday.ptp.amount) })}
-    ${dashCard({ tone: 'teal', icon: '💰', label: 'Aaj aaya payment', value: money(s.doneToday.paid.amount), sub: `${n(s.doneToday.paid.count)} payments` })}
+    ${dashCard({ tone: 'amber', icon: '📞', label: 'Due today', value: n(s.dueToday.count), sub: `parties · due ${money(s.dueToday.amount)}`, onclick: "scheduleTabClick('due')" })}
+    ${dashCard({ tone: 'red', icon: '⏰', label: 'Overdue', value: n(s.overdue.count), sub: `parties · due ${money(s.overdue.amount)}`, onclick: "scheduleTabClick('overdue')" })}
+    ${dashCard({ tone: 'blue', icon: '📅', label: 'Next 7 days', value: n(s.next7.count), sub: `parties · ${money(s.next7.amount)}`, onclick: "scheduleTabClick('upcoming')" })}
+    ${dashCard({ tone: 'green', icon: '✅', label: 'Done today', value: n(s.doneToday.entries), sub: `entries · ${n(s.doneToday.parties)} parties` })}
+    ${dashCard({ tone: 'purple', icon: '🤝', label: 'Promises today', value: n(s.doneToday.ptp.count), sub: money(s.doneToday.ptp.amount) })}
+    ${dashCard({ tone: 'teal', icon: '💰', label: 'Collected today', value: money(s.doneToday.paid.amount), sub: `${n(s.doneToday.paid.count)} payments` })}
   </div>
   <div class="mdash-foot">Total ${n(s.parties)} parties · Already due ${money(s.alreadyDue)} · Outstanding ${money(s.outstanding)}</div>`;
 }
@@ -2095,9 +2095,9 @@ function casePplView() {
     const s = ModuleSummary.casePplSummary(list.map(m => ({ outstanding: totalOutstanding(m), movedDate: m.casePpl.date, history: m.history })), iso(today));
     return dashGrid([
       { tone: 'purple', icon: '📁', label: 'Case / PPL parties', value: dashNum(s.parties.count), sub: money(s.parties.amount) },
-      { tone: 'amber', icon: '🆕', label: 'Aaj aaye', value: dashNum(s.movedToday), sub: 'parties moved today' },
-      { tone: 'blue', icon: '📅', label: 'Is mahine aaye', value: dashNum(s.movedThisMonth), sub: 'parties this month' },
-      { tone: 'teal', icon: '💰', label: 'Aaj aaya payment', value: money(s.paidToday.amount), sub: `${dashNum(s.paidToday.count)} payments` }
+      { tone: 'amber', icon: '🆕', label: 'Moved today', value: dashNum(s.movedToday), sub: 'parties moved today' },
+      { tone: 'blue', icon: '📅', label: 'Moved this month', value: dashNum(s.movedThisMonth), sub: 'parties this month' },
+      { tone: 'teal', icon: '💰', label: 'Collected today', value: money(s.paidToday.amount), sub: `${dashNum(s.paidToday.count)} payments` }
     ]);
   });
   const metricsEl = document.getElementById('casePplMetrics');
@@ -2191,10 +2191,10 @@ function locks() {
     }), iso(today));
     return dashGrid([
       { tone: 'red', icon: '🔒', label: 'GP locked', value: dashNum(s.locked.count), sub: money(s.locked.amount) },
-      { tone: 'amber', icon: '⚠️', label: '7 din me lock', value: dashNum(s.soon.count), sub: `bachao · ${money(s.soon.amount)}` },
-      { tone: 'purple', icon: '⚖️', label: 'HOD action baaki', value: dashNum(s.hodPending), sub: 'locked, no HOD directive' },
-      { tone: 'blue', icon: '📞', label: 'Aaj baat hui', value: dashNum(s.talkedToday), sub: 'locked parties contacted' },
-      { tone: 'teal', icon: '💰', label: 'Aaj aaya payment', value: money(s.paidToday.amount), sub: `${dashNum(s.paidToday.count)} payments from locked` }
+      { tone: 'amber', icon: '⚠️', label: 'Locking in 7 days', value: dashNum(s.soon.count), sub: `act now · ${money(s.soon.amount)}` },
+      { tone: 'purple', icon: '⚖️', label: 'HOD action pending', value: dashNum(s.hodPending), sub: 'locked, no HOD directive' },
+      { tone: 'blue', icon: '📞', label: 'Contacted today', value: dashNum(s.talkedToday), sub: 'locked parties contacted' },
+      { tone: 'teal', icon: '💰', label: 'Collected today', value: money(s.paidToday.amount), sub: `${dashNum(s.paidToday.count)} payments from locked` }
     ]);
   });
 
@@ -2526,11 +2526,11 @@ function fmsView() {
   renderModuleDash('fms', () => {
     const s = ModuleSummary.fmsSummary(allTasks, iso(today));
     return dashGrid([
-      { tone: 'amber', icon: '📌', label: 'Aaj ke task', value: dashNum(s.today), sub: 'planned for today' },
-      { tone: 'red', icon: '⏰', label: 'Late task', value: dashNum(s.late), sub: 'planned date passed' },
-      { tone: 'blue', icon: '📅', label: 'Agle 7 din', value: dashNum(s.next7), sub: 'tasks coming up' },
-      { tone: 'green', icon: '✅', label: 'Aaj done', value: dashNum(s.doneToday), sub: 'tasks marked done today' },
-      { tone: 'purple', icon: '⭐', label: 'On-time', value: `${s.onTime.pct}%`, sub: `${dashNum(s.onTime.onTime)} of ${dashNum(s.onTime.done)} done tasks` }
+      { tone: 'amber', icon: '📌', label: 'Tasks today', value: dashNum(s.today), sub: 'planned for today' },
+      { tone: 'red', icon: '⏰', label: 'Overdue tasks', value: dashNum(s.late), sub: 'planned date passed' },
+      { tone: 'blue', icon: '📅', label: 'Next 7 days', value: dashNum(s.next7), sub: 'tasks coming up' },
+      { tone: 'green', icon: '✅', label: 'Done today', value: dashNum(s.doneToday), sub: 'tasks marked done today' },
+      { tone: 'purple', icon: '⭐', label: 'On-time rate', value: `${s.onTime.pct}%`, sub: `${dashNum(s.onTime.onTime)} of ${dashNum(s.onTime.done)} done tasks` }
     ]);
   });
 
@@ -3378,8 +3378,8 @@ function markaView() {
     const s = ModuleSummary.markaSummary(list.map(m => ({ owner: ownerOf(m), crr: crrOf(m), outstanding: totalOutstanding(m), alreadyDue: alreadyDueAmount(m), locked: !!isLocked(m) })));
     return dashGrid([
       { tone: 'blue', icon: '🏢', label: 'Parties', value: dashNum(s.parties.count), sub: money(s.parties.amount) },
-      { tone: 'red', icon: '🙋', label: 'Followper nahi', value: dashNum(s.unassigned), sub: 'parties unassigned' },
-      { tone: 'amber', icon: '👔', label: 'CRR nahi', value: dashNum(s.noCrr), sub: 'no senior (CRR) person' },
+      { tone: 'red', icon: '🙋', label: 'No followper', value: dashNum(s.unassigned), sub: 'parties unassigned' },
+      { tone: 'amber', icon: '👔', label: 'No CRR person', value: dashNum(s.noCrr), sub: 'no senior (CRR) person' },
       { tone: 'purple', icon: '⏰', label: 'Already due', value: money(s.alreadyDue), sub: 'due date passed' },
       { tone: 'teal', icon: '🔒', label: 'GP locked', value: dashNum(s.locked), sub: 'parties 19+ days overdue' }
     ]);
@@ -3630,8 +3630,8 @@ function helpTicketsView() {
       { tone: 'blue', icon: '🎫', label: 'Open tickets', value: dashNum(s.open), sub: 'open / in progress' },
       { tone: 'red', icon: '🚨', label: 'Urgent', value: dashNum(s.urgent), sub: 'critical / high, open' },
       { tone: 'amber', icon: '⏳', label: 'Follow-up due', value: dashNum(s.followDue), sub: 'next date today or passed' },
-      { tone: 'purple', icon: '🆕', label: 'Aaj bane', value: dashNum(s.newToday), sub: 'tickets raised today' },
-      { tone: 'green', icon: '✅', label: 'Aaj solve', value: dashNum(s.resolvedToday), sub: 'tickets resolved today' }
+      { tone: 'purple', icon: '🆕', label: 'Raised today', value: dashNum(s.newToday), sub: 'tickets raised today' },
+      { tone: 'green', icon: '✅', label: 'Resolved today', value: dashNum(s.resolvedToday), sub: 'tickets resolved today' }
     ]);
   });
 
@@ -4105,9 +4105,9 @@ function crmEscalationsView() {
     const s = ModuleSummary.crmSummary(filteredEscs, iso(today));
     return dashGrid([
       { tone: 'red', icon: '📢', label: 'Open complaints', value: dashNum(s.open), sub: 'claims / complaints open' },
-      { tone: 'amber', icon: '🐢', label: '7+ din purane', value: dashNum(s.old), sub: 'open for a week or more' },
-      { tone: 'blue', icon: '🆕', label: 'Aaj aaye', value: dashNum(s.newToday), sub: 'logged today' },
-      { tone: 'green', icon: '✅', label: 'Aaj resolve', value: dashNum(s.resolvedToday), sub: 'settled today' }
+      { tone: 'amber', icon: '🐢', label: 'Open 7+ days', value: dashNum(s.old), sub: 'open for a week or more' },
+      { tone: 'blue', icon: '🆕', label: 'Logged today', value: dashNum(s.newToday), sub: 'logged today' },
+      { tone: 'green', icon: '✅', label: 'Resolved today', value: dashNum(s.resolvedToday), sub: 'settled today' }
     ]);
   });
 
@@ -4349,12 +4349,12 @@ function visitsView() {
     const k = ActivityLog.kindCounts(rows);
     const t = ActivityLog.totals(rows);
     return dashGrid([
-      { tone: 'green', icon: '🚶', label: 'Aaj visits', value: dashNum(k.visit), sub: 'field visits today' },
-      { tone: 'blue', icon: '📞', label: 'Aaj calls', value: dashNum(k.call), sub: 'phone calls today' },
-      { tone: 'teal', icon: '💬', label: 'Aaj WhatsApp', value: dashNum(k.whatsapp), sub: 'WhatsApp follow-ups' },
-      { tone: 'purple', icon: '🤝', label: 'Aaj ke promise', value: dashNum(t.ptps), sub: money(t.expected) },
-      { tone: 'amber', icon: '💰', label: 'Aaj aaya payment', value: money(t.collected), sub: `${dashNum(t.payments)} payments` },
-      { tone: 'red', icon: '📋', label: 'Aaj kul kaam', value: dashNum(k.all), sub: 'all entries today' }
+      { tone: 'green', icon: '🚶', label: 'Visits today', value: dashNum(k.visit), sub: 'field visits today' },
+      { tone: 'blue', icon: '📞', label: 'Calls today', value: dashNum(k.call), sub: 'phone calls today' },
+      { tone: 'teal', icon: '💬', label: 'WhatsApp today', value: dashNum(k.whatsapp), sub: 'WhatsApp follow-ups' },
+      { tone: 'purple', icon: '🤝', label: 'Promises today', value: dashNum(t.ptps), sub: money(t.expected) },
+      { tone: 'amber', icon: '💰', label: 'Collected today', value: money(t.collected), sub: `${dashNum(t.payments)} payments` },
+      { tone: 'red', icon: '📋', label: 'Total activity', value: dashNum(k.all), sub: 'all entries today' }
     ]);
   });
 

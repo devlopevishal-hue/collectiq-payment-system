@@ -18,8 +18,8 @@
   <link rel="preconnect" href="https://oxriijxeiyfubyhbohim.supabase.co" crossorigin>
   <!-- Fonts load without holding up the first screen (system font shows until then). -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="styles.css?v=6.43.0">
-  <link rel="stylesheet" href="mobile-app.css?v=6.43.0">
+  <link rel="stylesheet" href="styles.css?v=6.43.1">
+  <link rel="stylesheet" href="mobile-app.css?v=6.43.1">
   <script>
     function toggleMobileMenu(e) {
       if (e) {
@@ -196,7 +196,7 @@
 
     <section id="schedule" class="view">
       <div id="filterBar" class="filterbar"></div>
-      <div class="mdash-bar"><button type="button" id="scheduleDashBtn" class="mdash-toggle" onclick="toggleModuleDash('schedule')" aria-expanded="false" aria-controls="scheduleDash">📊 Aaj ka Dashboard <span class="mdash-caret">▾</span></button></div>
+      <div class="mdash-bar"><button type="button" id="scheduleDashBtn" class="mdash-toggle" onclick="toggleModuleDash('schedule')" aria-expanded="false" aria-controls="scheduleDash">📊 Today's Dashboard <span class="mdash-caret">▾</span></button></div>
       <div id="scheduleDash" class="mdash" hidden></div>
       <div class="panel table-panel">
         <div class="toolbar">
@@ -237,7 +237,7 @@
           <h2>Case / PPL parties</h2>
         </div>
       </div>
-      <div class="mdash-bar"><button type="button" id="casePplDashBtn" class="mdash-toggle" onclick="toggleModuleDash('casePpl')" aria-expanded="false" aria-controls="casePplDash">📊 Aaj ka Dashboard <span class="mdash-caret">▾</span></button></div>
+      <div class="mdash-bar"><button type="button" id="casePplDashBtn" class="mdash-toggle" onclick="toggleModuleDash('casePpl')" aria-expanded="false" aria-controls="casePplDash">📊 Today's Dashboard <span class="mdash-caret">▾</span></button></div>
       <div id="casePplDash" class="mdash" hidden></div>
       <div id="casePplMetrics" class="metrics mini" style="margin-bottom:16px;"></div>
       <div class="panel table-panel">
@@ -268,7 +268,7 @@
           <button class="btn secondary" onclick="exportExcel()">Export GP Lock Excel</button>
         </div>
       </div>
-      <div class="mdash-bar"><button type="button" id="gplockDashBtn" class="mdash-toggle" onclick="toggleModuleDash('gplock')" aria-expanded="false" aria-controls="gplockDash">📊 Aaj ka Dashboard <span class="mdash-caret">▾</span></button></div>
+      <div class="mdash-bar"><button type="button" id="gplockDashBtn" class="mdash-toggle" onclick="toggleModuleDash('gplock')" aria-expanded="false" aria-controls="gplockDash">📊 Today's Dashboard <span class="mdash-caret">▾</span></button></div>
       <div id="gplockDash" class="mdash" hidden></div>
       <div id="lockFilters" class="filterbar"></div>
       <div id="lockMetrics" class="metrics mini" style="margin-bottom:16px;"></div>
@@ -306,7 +306,7 @@
           <button class="btn secondary" onclick="exportFmsExcel()">Export FMS Excel</button>
         </div>
       </div>
-      <div class="mdash-bar"><button type="button" id="fmsDashBtn" class="mdash-toggle" onclick="toggleModuleDash('fms')" aria-expanded="false" aria-controls="fmsDash">📊 Aaj ka Dashboard <span class="mdash-caret">▾</span></button></div>
+      <div class="mdash-bar"><button type="button" id="fmsDashBtn" class="mdash-toggle" onclick="toggleModuleDash('fms')" aria-expanded="false" aria-controls="fmsDash">📊 Today's Dashboard <span class="mdash-caret">▾</span></button></div>
       <div id="fmsDash" class="mdash" hidden></div>
       <div id="fmsFilters" class="filterbar"></div>
       <div id="fmsMetrics" class="metrics mini"></div>
@@ -359,7 +359,7 @@
         <span id="visitSummaryInfo" style="font:11px 'DM Mono';color:#75847e;"></span>
       </div>
 
-      <div class="mdash-bar"><button type="button" id="visitsDashBtn" class="mdash-toggle" onclick="toggleModuleDash('visits')" aria-expanded="false" aria-controls="visitsDash">📊 Aaj ka Dashboard <span class="mdash-caret">▾</span></button></div>
+      <div class="mdash-bar"><button type="button" id="visitsDashBtn" class="mdash-toggle" onclick="toggleModuleDash('visits')" aria-expanded="false" aria-controls="visitsDash">📊 Today's Dashboard <span class="mdash-caret">▾</span></button></div>
       <div id="visitsDash" class="mdash" hidden></div>
       <div id="visitFilters" class="filterbar"></div>
       <div id="visitMetrics" class="metrics mini"></div>
@@ -485,7 +485,7 @@
           <button class="btn primary" onclick="openHelpTicketModal()">+ Create Help Ticket</button>
         </div>
       </div>
-      <div class="mdash-bar"><button type="button" id="helpTicketsDashBtn" class="mdash-toggle" onclick="toggleModuleDash('helpTickets')" aria-expanded="false" aria-controls="helpTicketsDash">📊 Aaj ka Dashboard <span class="mdash-caret">▾</span></button></div>
+      <div class="mdash-bar"><button type="button" id="helpTicketsDashBtn" class="mdash-toggle" onclick="toggleModuleDash('helpTickets')" aria-expanded="false" aria-controls="helpTicketsDash">📊 Today's Dashboard <span class="mdash-caret">▾</span></button></div>
       <div id="helpTicketsDash" class="mdash" hidden></div>
       <div id="helpTicketFilters" class="filterbar"></div>
       <div id="helpTicketMetrics" class="metrics mini"></div>
@@ -518,7 +518,7 @@
           <button class="btn secondary" onclick="exportEscalationsExcel()">Export CRM Excel</button>
         </div>
       </div>
-      <div class="mdash-bar"><button type="button" id="crmEscalationsDashBtn" class="mdash-toggle" onclick="toggleModuleDash('crmEscalations')" aria-expanded="false" aria-controls="crmEscalationsDash">📊 Aaj ka Dashboard <span class="mdash-caret">▾</span></button></div>
+      <div class="mdash-bar"><button type="button" id="crmEscalationsDashBtn" class="mdash-toggle" onclick="toggleModuleDash('crmEscalations')" aria-expanded="false" aria-controls="crmEscalationsDash">📊 Today's Dashboard <span class="mdash-caret">▾</span></button></div>
       <div id="crmEscalationsDash" class="mdash" hidden></div>
       <div id="crmEscFilters" class="filterbar"></div>
       <div id="crmEscMetrics" class="metrics mini"></div>
@@ -1731,30 +1731,30 @@ service cloud.firestore {
   <!-- SheetJS (Excel) is loaded after the app opens: see loadXlsx() in app.js. -->
   <!-- Firebase Compatibility Libraries for Real-time Cloud DB -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-  <script src="activity-log.js?v=6.43.0"></script>
-  <script src="party-check.js?v=6.43.0"></script>
-  <script src="list-filters.js?v=6.43.0"></script>
-  <script src="module-summary.js?v=6.43.0"></script>
-  <script src="save-guard.js?v=6.43.0"></script>
-  <script src="db-config.js?v=6.43.0"></script>
-  <script src="supabase-store.js?v=6.43.0"></script>
-  <script src="auth.js?v=6.43.0"></script>
-  <script src="party-sync.js?v=6.43.0"></script>
-  <script src="followup-actions.js?v=6.43.0"></script>
-  <script src="ticket-actions.js?v=6.43.0"></script>
-  <script src="payment-upload.js?v=6.43.0"></script>
-  <script src="payment-reverse.js?v=6.43.0"></script>
-  <script src="app.js?v=6.43.0"></script>
-  <script src="party-health.js?v=6.43.0"></script>
-  <script src="party-health-view.js?v=6.43.0"></script>
-  <script src="ai-tools.js?v=6.43.0"></script>
-  <script src="ai-chat.js?v=6.43.0"></script>
-  <script src="mobile-app.js?v=6.43.0"></script>
+  <script src="activity-log.js?v=6.43.1"></script>
+  <script src="party-check.js?v=6.43.1"></script>
+  <script src="list-filters.js?v=6.43.1"></script>
+  <script src="module-summary.js?v=6.43.1"></script>
+  <script src="save-guard.js?v=6.43.1"></script>
+  <script src="db-config.js?v=6.43.1"></script>
+  <script src="supabase-store.js?v=6.43.1"></script>
+  <script src="auth.js?v=6.43.1"></script>
+  <script src="party-sync.js?v=6.43.1"></script>
+  <script src="followup-actions.js?v=6.43.1"></script>
+  <script src="ticket-actions.js?v=6.43.1"></script>
+  <script src="payment-upload.js?v=6.43.1"></script>
+  <script src="payment-reverse.js?v=6.43.1"></script>
+  <script src="app.js?v=6.43.1"></script>
+  <script src="party-health.js?v=6.43.1"></script>
+  <script src="party-health-view.js?v=6.43.1"></script>
+  <script src="ai-tools.js?v=6.43.1"></script>
+  <script src="ai-chat.js?v=6.43.1"></script>
+  <script src="mobile-app.js?v=6.43.1"></script>
   <!-- Progressive Web App Service Worker Registration -->
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function() {
-        navigator.serviceWorker.register('sw.js?v=6.43.0').then(function(reg) {
+        navigator.serviceWorker.register('sw.js?v=6.43.1').then(function(reg) {
           console.log('[PWA] Service Worker registered with scope:', reg.scope);
         }).catch(function(err) {
           console.warn('[PWA] Service Worker registration failed:', err);
