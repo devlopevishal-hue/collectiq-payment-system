@@ -1241,7 +1241,10 @@ function filterChipsHtml() {
 }
 
 function filterActiveCount() {
-  return ['from', 'to', 'year', 'minDue', 'maxDue', 'min', 'max', 'minCount', 'maxCount'].filter(k => F[k]).length + (F.status && F.status !== 'all' ? 1 : 0);
+  return ['from', 'to', 'year', 'minDue', 'maxDue', 'min', 'max', 'minCount', 'maxCount'].filter(k => F[k]).length +
+    (F.status && F.status !== 'all' ? 1 : 0) +
+    (F.master && F.master !== 'all' ? 1 : 0) +
+    (F.followper && F.followper !== 'all' && !(currentUser && currentUser.role === 'user') ? 1 : 0);
 }
 
 function filters(containerId) {
@@ -1281,6 +1284,8 @@ function filters(containerId) {
     if (chipsEl) chipsEl.innerHTML = filterChipsHtml();
     const countEl = container.querySelector('.filter-count');
     if (countEl) countEl.textContent = filterActiveCount() ? String(filterActiveCount()) : '';
+    const toggleBtn = container.querySelector('.filter-adv-toggle-btn');
+    if (toggleBtn) toggleBtn.classList.toggle('has-active', filterActiveCount() > 0);
     return;
   }
 
@@ -1295,7 +1300,7 @@ function filters(containerId) {
     <div class="filter-mobile-search-row">
       <input class="filter-input search-input" type="text" data-k="marka" placeholder="🔍 Search Party / Marka name..." value="${escapeHtml(F.marka || '')}" oninput="setF(this)">
       <button type="button" class="filter-adv-toggle-btn ${active ? 'has-active' : ''}" onclick="toggleAdvFilters(this)">
-        ⚙ More filters <span class="filter-count">${active || ''}</span>
+        ⚙ Filters <span class="filter-caret">▾</span> <span class="filter-count">${active || ''}</span>
       </button>
     </div>
     <div class="filter-primary-row">
@@ -1497,6 +1502,26 @@ function clearColFilter(col) {
   closeColFilter();
 }
 window.clearColFilter = clearColFilter;
+
+function toggleHeaderMore(e) {
+  if (e) e.stopPropagation();
+  const box = document.getElementById('headerMore');
+  if (!box) return;
+  const open = !box.classList.contains('open');
+  box.classList.toggle('open', open);
+  const btn = box.querySelector('.hdr-more-btn');
+  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+document.addEventListener('click', e => {
+  const box = document.getElementById('headerMore');
+  if (!box || !box.classList.contains('open')) return;
+  // A click on a menu item runs it and closes the menu; a click outside just closes it.
+  if (!e.target.closest('.hdr-more-btn')) {
+    box.classList.remove('open');
+    const btn = box.querySelector('.hdr-more-btn');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+});
 
 function toggleAdvFilters(btn) {
   const bar = btn.closest('.filterbar');
