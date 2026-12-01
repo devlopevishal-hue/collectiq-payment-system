@@ -1976,15 +1976,114 @@ function scheduleDashHtml(active, tabOf) {
   s.doneToday = ModuleSummary.scheduleSummary(filtered(markas).filter(m => !m.casePpl).map(m => ({ history: m.history })), iso(today)).doneToday;
   const n = v => Number(v).toLocaleString('en-IN');
   return `<div class="mdash-grid">
-    ${dashCard({ tone: 'amber', icon: '📞', label: 'Due today', value: n(s.dueToday.count), sub: `parties · due ${money(s.dueToday.amount)}`, onclick: "scheduleTabClick('due')" })}
-    ${dashCard({ tone: 'red', icon: '⏰', label: 'Overdue', value: n(s.overdue.count), sub: `parties · due ${money(s.overdue.amount)}`, onclick: "scheduleTabClick('overdue')" })}
-    ${dashCard({ tone: 'blue', icon: '📅', label: 'Next 7 days', value: n(s.next7.count), sub: `parties · ${money(s.next7.amount)}`, onclick: "scheduleTabClick('upcoming')" })}
-    ${dashCard({ tone: 'green', icon: '✅', label: 'Done today', value: n(s.doneToday.entries), sub: `entries · ${n(s.doneToday.parties)} parties` })}
-    ${dashCard({ tone: 'purple', icon: '🤝', label: 'Promises today', value: n(s.doneToday.ptp.count), sub: !s.doneToday.ptp.count ? 'no promises yet' : s.doneToday.ptp.amount ? money(s.doneToday.ptp.amount) : 'amount not entered' })}
-    ${dashCard({ tone: 'teal', icon: '💰', label: 'Collected today', value: money(s.doneToday.paid.amount), sub: `${n(s.doneToday.paid.count)} payments` })}
+    ${dashCard({ tone: 'amber', icon: '📞', label: 'Due today', value: n(s.dueToday.count), sub: `parties · due ${money(s.dueToday.amount)}`, onclick: "openScheduleDetail('due')" })}
+    ${dashCard({ tone: 'red', icon: '⏰', label: 'Overdue', value: n(s.overdue.count), sub: `parties · due ${money(s.overdue.amount)}`, onclick: "openScheduleDetail('overdue')" })}
+    ${dashCard({ tone: 'blue', icon: '📅', label: 'Next 7 days', value: n(s.next7.count), sub: `parties · ${money(s.next7.amount)}`, onclick: "openScheduleDetail('next7')" })}
+    ${dashCard({ tone: 'green', icon: '✅', label: 'Done today', value: n(s.doneToday.entries), sub: `entries · ${n(s.doneToday.parties)} parties`, onclick: "openScheduleDetail('done')" })}
+    ${dashCard({ tone: 'purple', icon: '🤝', label: 'Promises today', value: n(s.doneToday.ptp.count), sub: !s.doneToday.ptp.count ? 'no promises yet' : s.doneToday.ptp.amount ? money(s.doneToday.ptp.amount) : 'amount not entered', onclick: "openScheduleDetail('promises')" })}
+    ${dashCard({ tone: 'teal', icon: '💰', label: 'Collected today', value: money(s.doneToday.paid.amount), sub: `${n(s.doneToday.paid.count)} payments`, onclick: "openScheduleDetail('payments')" })}
   </div>
   <div class="mdash-foot">Total ${n(s.parties)} parties · Already due ${money(s.alreadyDue)} · Outstanding ${money(s.outstanding)}</div>`;
 }
+
+// Pop-up behind each Follow-up schedule dashboard card: the parties or today's
+// entries that card counts (same rules, ModuleSummary.scheduleDetails).
+// Display only — nothing here saves or changes data.
+const SCHED_DETAIL = { kind: '', q: '' };
+const SCHED_DETAIL_META = {
+  due: { key: 'dueToday', title: 'Due today', eyebrow: 'PARTIES WITH FOLLOW-UP DUE TODAY', tab: 'due', type: 'party' },
+  overdue: { key: 'overdue', title: 'Overdue', eyebrow: 'FOLLOW-UP DATE HAS PASSED', tab: 'overdue', type: 'party' },
+  next7: { key: 'next7', title: 'Next 7 days', eyebrow: 'NEXT FOLLOW-UP IN THE COMING 7 DAYS', tab: 'upcoming', type: 'party' },
+  done: { key: 'done', title: 'Done today', eyebrow: "TODAY'S FOLLOW-UP AND PAYMENT ENTRIES", type: 'entry' },
+  promises: { key: 'promises', title: 'Promises today', eyebrow: 'PROMISE TO PAY TAKEN TODAY', type: 'entry' },
+  payments: { key: 'payments', title: 'Collected today', eyebrow: 'PAYMENTS RECORDED TODAY', type: 'entry' }
+};
+
+function scheduleDetailData() {
+  const t = iso(today);
+  const parties = ModuleSummary.scheduleDetails(filtered().filter(m => !m.casePpl).map(m => ({
+    id: m.id, m, tab: followupTabOf(m), nextDate: m.nextDate, alreadyDue: alreadyDueAmount(m), outstanding: totalOutstanding(m)
+  })), t);
+  // Today's work also counts parties that paid in full today (same as the card).
+  const work = ModuleSummary.scheduleDetails(filtered(markas).filter(m => !m.casePpl).map(m => ({ id: m.id, m, history: m.history })), t);
+  return { dueToday: parties.dueToday, overdue: parties.overdue, next7: parties.next7, done: work.done, promises: work.promises, payments: work.payments };
+}
+
+function openScheduleDetail(kind) {
+  if (!SCHED_DETAIL_META[kind]) return;
+  SCHED_DETAIL.kind = kind;
+  SCHED_DETAIL.q = '';
+  const meta = SCHED_DETAIL_META[kind];
+  document.getElementById('dashDetailEyebrow').textContent = meta.eyebrow;
+  document.getElementById('dashDetailTitle').textContent = meta.title;
+  const search = document.getElementById('dashDetailSearch');
+  if (search) search.value = '';
+  const foot = document.getElementById('dashDetailFoot');
+  if (foot) {
+    foot.innerHTML = (meta.tab ? `<button type="button" class="btn secondary" onclick="closeModal('dashDetailModal'); scheduleTabClick('${meta.tab}')">Show in table (${meta.tab === 'upcoming' ? 'Upcoming' : meta.title} tab)</button>` : '') +
+      `<button type="button" class="btn" onclick="closeModal('dashDetailModal')">Close</button>`;
+  }
+  renderScheduleDetail();
+  openModal('dashDetailModal');
+}
+
+function renderScheduleDetail() {
+  const meta = SCHED_DETAIL_META[SCHED_DETAIL.kind];
+  const wrap = document.getElementById('dashDetailList');
+  const totalEl = document.getElementById('dashDetailTotal');
+  if (!meta || !wrap) return;
+  const all = scheduleDetailData()[meta.key];
+  const partyOf = x => (x.entry ? x.row.m : x.m) || {};
+  const q = (SCHED_DETAIL.q || '').toLowerCase().trim();
+  const list = !q ? all.slice() : all.filter(x => {
+    const m = partyOf(x), h = x.entry || {};
+    return [partyLabel(m), m.master, ownerOf(m), h.followper, h.remark, h.status, h.mode, h.ref].join(' ').toLowerCase().includes(q);
+  });
+  const n = v => Number(v || 0).toLocaleString('en-IN');
+  const sum = (arr, f) => arr.reduce((s, x) => s + (Number(f(x)) || 0), 0);
+  const partyBtn = m => `<button type="button" class="dd-party" data-id="${escapeHtml(String(m.id || ''))}" onclick="openHistory(this.dataset.id)" title="Open history">${escapeHtml(partyLabel(m) || '—')}</button>`;
+  const by = h => escapeHtml(h.followper || (h.paymentId ? 'Daily payment upload' : '—'));
+  const when = h => { const s = String(h.date || ''); return s.length > 10 ? escapeHtml(s.slice(11, 16)) : ''; };
+  const remark = h => `<td class="dd-remark">${escapeHtml(h.remark || '')}</td>`;
+
+  let total = '', head = '', rows = '';
+  if (meta.type === 'party') {
+    if (SCHED_DETAIL.kind === 'next7') list.sort((a, b) => String(a.nextDate || '').localeCompare(String(b.nextDate || '')));
+    else list.sort((a, b) => (Number(b.alreadyDue) || 0) - (Number(a.alreadyDue) || 0));
+    total = `${n(list.length)} parties · Already due ${money(sum(list, x => x.alreadyDue))} · Outstanding ${money(sum(list, x => x.outstanding))}`;
+    head = '<th>Party</th><th>Master</th><th>Followper</th><th>Next follow-up</th><th class="num">Already due</th><th class="num">Outstanding</th>';
+    rows = list.map(x => `<tr><td>${partyBtn(x.m)}</td><td>${escapeHtml(x.m.master || '—')}</td><td>${escapeHtml(ownerOf(x.m) || '—')}</td><td>${x.nextDate ? fmt(x.nextDate) : '—'}</td><td class="num">${money(x.alreadyDue || 0)}</td><td class="num">${money(x.outstanding || 0)}</td></tr>`).join('');
+  } else {
+    list.sort((a, b) => String(b.entry.date || '').localeCompare(String(a.entry.date || '')));
+    if (SCHED_DETAIL.kind === 'promises') {
+      const noAmt = list.filter(x => !(Number(x.entry.expected) > 0)).length;
+      total = `${n(list.length)} promises · ${money(sum(list, x => x.entry.expected))}${noAmt ? ` · ${n(noAmt)} without amount` : ''}`;
+      head = '<th>Party</th><th>Taken by</th><th>Mode</th><th>Pay by</th><th class="num">Amount</th><th>Remark</th>';
+      rows = list.map(x => { const h = x.entry; return `<tr><td>${partyBtn(x.row.m)}</td><td>${by(h)}</td><td>${escapeHtml(h.mode || '—')}</td><td>${h.promise ? fmt(h.promise) : '—'}</td><td class="num">${Number(h.expected) > 0 ? money(h.expected) : '<span class="dd-muted">not entered</span>'}</td>${remark(h)}</tr>`; }).join('');
+    } else if (SCHED_DETAIL.kind === 'payments') {
+      const uploaded = list.filter(x => !x.entry.followper && x.entry.paymentId).length;
+      total = `${n(list.length)} payment entries · ${money(sum(list, x => x.entry.amount))}${uploaded ? ` · ${n(uploaded)} from Daily payment upload` : ''}`;
+      head = '<th>Party</th><th>Recorded by</th><th>Status</th><th>Cheque / UTR</th><th class="num">Amount</th><th>Remark</th>';
+      rows = list.map(x => { const h = x.entry; return `<tr><td>${partyBtn(x.row.m)}</td><td>${by(h)}</td><td>${escapeHtml(h.status || '—')}</td><td>${escapeHtml(h.ref || '—')}</td><td class="num">${money(h.amount || 0)}</td>${remark(h)}</tr>`; }).join('');
+    } else {
+      const pays = list.filter(x => x.entry.type === 'payment').length;
+      const ptp = list.filter(x => x.entry.type !== 'payment' && x.entry.status === 'Promise to Pay').length;
+      const parties = new Set(list.map(x => x.id)).size;
+      total = `${n(list.length)} entries · ${n(parties)} parties — ${n(list.length - pays - ptp)} follow-ups, ${n(ptp)} promises, ${n(pays)} payments`;
+      head = '<th>Time</th><th>Party</th><th>By</th><th>Entry</th><th>Mode</th><th class="num">Amount</th><th>Remark</th>';
+      rows = list.map(x => { const h = x.entry; const amt = h.type === 'payment' ? money(h.amount || 0) : Number(h.expected) > 0 ? money(h.expected) : ''; return `<tr><td>${when(h)}</td><td>${partyBtn(x.row.m)}</td><td>${by(h)}</td><td>${escapeHtml(h.type === 'payment' ? 'Payment · ' + (h.status || '') : (h.status || 'Follow-up'))}</td><td>${escapeHtml(h.mode || '—')}</td><td class="num">${amt}</td>${remark(h)}</tr>`; }).join('');
+    }
+  }
+  if (totalEl) totalEl.textContent = q ? `Search: ${total}` : total;
+  wrap.innerHTML = list.length
+    ? `<table class="dd-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`
+    : `<div class="dd-empty">${all.length ? 'No match for this search.' : 'Nothing here today.'}</div>`;
+  // Column names on each cell, so phones can show every row as a small card.
+  const heads = [...wrap.querySelectorAll('thead th')].map(th => th.textContent);
+  wrap.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => { td.dataset.label = heads[i] || ''; }));
+}
+window.openScheduleDetail = openScheduleDetail;
+window.renderScheduleDetail = renderScheduleDetail;
 
 function schedule() {
   const container = document.getElementById('schedule');
@@ -4062,16 +4161,28 @@ function crmEscalationsView() {
 
   const filterEl = document.getElementById('crmEscFilters');
   if (filterEl) {
+    // Search + "Filters" button; Status / Category open on click (same as the other pages).
+    const typeNames = { 'Claim Matter': 'Claim Matter', 'WhatsApp Complaint': 'WhatsApp Complaint', Escalated: 'Management Escalations' };
+    const crmChips = [
+      curStatus !== 'All' ? ['Status: ' + curStatus, "F.crmStatus = 'All'"] : null,
+      curType !== 'all' ? ['Category: ' + (typeNames[curType] || curType), "F.crmType = 'all'"] : null
+    ].filter(Boolean);
     redrawKeepingFocus(filterEl, `
-      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
-        <label style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;">Status:
+      <div class="filter-mobile-search-row">
+        <input type="text" class="filter-input search-input" placeholder="🔍 Search party / claim no. / remark..." value="${escapeHtml(F.crmSearch || '')}" oninput="F.crmSearch = this.value; crmEscalationsView();">
+        <button type="button" class="filter-adv-toggle-btn ${crmChips.length ? 'has-active' : ''}" onclick="toggleAdvFilters(this)">
+          ⚙ Filters <span class="filter-caret">▾</span> <span class="filter-count">${crmChips.length || ''}</span>
+        </button>
+      </div>
+      <div class="filter-primary-row">
+        <label class="f-field"><span>Status</span>
           <select class="filter-input" onchange="F.crmStatus = this.value; crmEscalationsView();">
             <option value="All" ${curStatus === 'All' ? 'selected' : ''}>All Statuses</option>
             <option value="Open" ${curStatus === 'Open' ? 'selected' : ''}>Open</option>
             <option value="Resolved" ${curStatus === 'Resolved' ? 'selected' : ''}>Resolved</option>
           </select>
         </label>
-        <label style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;">Category:
+        <label class="f-field"><span>Category</span>
           <select class="filter-input" onchange="F.crmType = this.value; crmEscalationsView();">
             <option value="all" ${curType === 'all' ? 'selected' : ''}>All Types</option>
             <option value="Claim Matter" ${curType === 'Claim Matter' ? 'selected' : ''}>Claim Matter</option>
@@ -4079,10 +4190,8 @@ function crmEscalationsView() {
             <option value="Escalated" ${curType === 'Escalated' ? 'selected' : ''}>Management Escalations</option>
           </select>
         </label>
-        <label style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;">Search Party:
-          <input type="text" class="filter-input" placeholder="e.g. ABT..." value="${escapeHtml(F.crmSearch || '')}" oninput="F.crmSearch = this.value; crmEscalationsView();" style="width:140px;">
-        </label>
       </div>
+      <div class="filter-chips">${crmChips.map(([label, reset]) => `<button type="button" class="filter-chip" onclick="${reset}; crmEscalationsView();">${escapeHtml(label)} <b>✕</b></button>`).join('')}</div>
     `);
   }
 
@@ -4139,6 +4248,19 @@ function crmEscalationsView() {
     }
   });
 
+  const crmOverall = [
+    ['OPEN CLAIMS', openClaims.toLocaleString('en-IN'), 'Billing & rate claims'],
+    ['OPEN WA COMPLAINTS', openWa.toLocaleString('en-IN'), 'WhatsApp customer tickets'],
+    ['MANAGEMENT ESCALATIONS', openEscs.toLocaleString('en-IN'), 'Sales HOD / Master escalations'],
+    ['RESOLVED & SETTLED', resolvedCount.toLocaleString('en-IN'), 'Settled complaints']
+  ].map(x => `
+    <div class="metric">
+      <div class="metric-top"><span>${x[0]}</span></div>
+      <strong>${x[1]}</strong>
+      <small>${x[2]}</small>
+    </div>
+  `).join('');
+
   renderModuleDash('crmEscalations', () => {
     const s = ModuleSummary.crmSummary(filteredEscs, iso(today));
     return dashGrid([
@@ -4146,24 +4268,8 @@ function crmEscalationsView() {
       { tone: 'amber', icon: '🐢', label: 'Open 7+ days', value: dashNum(s.old), sub: 'open for a week or more' },
       { tone: 'blue', icon: '🆕', label: 'Logged today', value: dashNum(s.newToday), sub: 'logged today' },
       { tone: 'green', icon: '✅', label: 'Resolved today', value: dashNum(s.resolvedToday), sub: 'settled today' }
-    ]);
+    ]) + `<div class="mdash-sub">Overall</div><div class="metrics mini mdash-overall">${crmOverall}</div>`;
   });
-
-  const metricsEl = document.getElementById('crmEscMetrics');
-  if (metricsEl) {
-    metricsEl.innerHTML = [
-      ['OPEN CLAIMS', openClaims.toLocaleString('en-IN'), 'Billing & rate claims'],
-      ['OPEN WA COMPLAINTS', openWa.toLocaleString('en-IN'), 'WhatsApp customer tickets'],
-      ['MANAGEMENT ESCALATIONS', openEscs.toLocaleString('en-IN'), 'Sales HOD / Master escalations'],
-      ['RESOLVED & SETTLED', resolvedCount.toLocaleString('en-IN'), 'Settled complaints']
-    ].map(x => `
-      <div class="metric">
-        <div class="metric-top"><span>${x[0]}</span></div>
-        <strong>${x[1]}</strong>
-        <small>${x[2]}</small>
-      </div>
-    `).join('');
-  }
 
   const tableEl = document.getElementById('crmEscTable');
   if (tableEl) {

@@ -2776,6 +2776,42 @@ body:has(#aiAssistant.active) .mobile-fab-container { display: none !important; 
 .mdash-card { --c1: #087454; --c2: #10b981; border-radius: 12px; padding: 12px 14px; color: #fff; background: linear-gradient(135deg, var(--c1), var(--c2)); box-shadow: 0 6px 16px color-mix(in srgb, var(--c1) 30%, transparent); min-width: 0; }
 .mdash-card.is-link { cursor: pointer; transition: transform .12s; }
 .mdash-card.is-link:hover { transform: translateY(-2px); }
+
+/* Dashboard card pop-up (Follow-up schedule) */
+.modal.wide.dash-detail-modal { width: min(1000px, 100%); }
+.dash-detail-modal h2 { margin-bottom: 10px; }
+.dd-head { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 10px; }
+.dd-total { font-weight: 700; font-size: 13px; color: var(--ink); }
+.modal input.dd-search { flex: 1 1 220px; max-width: 320px; width: auto; }
+.dd-wrap { max-height: 60vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.dd-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.dd-table th { position: sticky; top: 0; z-index: 1; background: #f3f6f4; text-align: left; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 8px 10px; white-space: nowrap; }
+.dd-table td { padding: 8px 10px; border-top: 1px solid var(--line); vertical-align: top; color: var(--ink); }
+.dd-table tbody tr:nth-child(even) td { background: #fafbf9; }
+.dd-table .num { text-align: right; white-space: nowrap; }
+.dd-party { background: none; border: 0; padding: 0; color: var(--green); font-weight: 700; cursor: pointer; text-align: left; font: inherit; font-weight: 700; }
+.dd-party:hover { text-decoration: underline; }
+.dd-remark { color: var(--muted); min-width: 160px; max-width: 340px; }
+.dd-muted { color: var(--muted); font-style: italic; }
+.dd-empty { padding: 24px; text-align: center; color: var(--muted); }
+.dd-foot { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+@media (max-width: 768px) {
+  .modal input.dd-search { max-width: none; }
+  .dd-wrap { max-height: 65vh; }
+  /* !important: the general .modal table rule for phones (above) uses it too. */
+  .modal .dd-table thead { display: none !important; }
+  .modal .dd-table, .modal .dd-table tbody, .modal .dd-table tr { display: block !important; width: 100% !important; min-width: 0 !important; }
+  .modal .dd-table td { white-space: normal !important; overflow-wrap: anywhere; border: 0 !important; }
+  .modal .dd-table tr { border-top: 2px solid #cfdcd5 !important; }
+  .modal .dd-table tr:first-child { border-top: 0 !important; }
+  .dd-table tr { padding: 8px 0; border-top: 1px solid var(--line); }
+  .dd-table tr:first-child { border-top: 0; }
+  .dd-table tbody tr:nth-child(even) td { background: none; }
+  .dd-table tbody tr:nth-child(even) { background: #fafbf9; }
+  .modal .dd-table td { display: flex !important; width: 100%; justify-content: space-between; gap: 12px; border: 0; padding: 3px 12px; text-align: right; max-width: none; min-width: 0; }
+  .dd-table td::before { content: attr(data-label); flex: 0 0 auto; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); text-align: left; }
+  .modal .dd-table td:empty, .modal .dd-table td[data-label=""] { display: none !important; }
+}
 .mdash-card.tone-amber { --c1: #d97706; --c2: #f59e0b; }
 .mdash-card.tone-red { --c1: #dc2626; --c2: #f43f5e; }
 .mdash-card.tone-blue { --c1: #2563eb; --c2: #38bdf8; }

@@ -28,6 +28,27 @@
   const contactedOn = (history, today) =>
     (Array.isArray(history) ? history : []).some(h => isContact(h) && day(h.date) === today);
 
+  // The lists behind the schedule dashboard cards (same rules as scheduleSummary),
+  // for the pop-up that opens when a card is clicked.
+  // rows: as scheduleSummary, plus any fields the app wants back (e.g. id).
+  function scheduleDetails(rows, today) {
+    const week = addDays(today, 7);
+    const out = { dueToday: [], overdue: [], next7: [], done: [], promises: [], payments: [] };
+    (rows || []).filter(Boolean).forEach(r => {
+      if (r.tab === 'due') out.dueToday.push(r);
+      else if (r.tab === 'overdue') out.overdue.push(r);
+      else if (r.nextDate && day(r.nextDate) > today && day(r.nextDate) <= week) out.next7.push(r);
+      (Array.isArray(r.history) ? r.history : []).forEach(h => {
+        if (!h || day(h.date) !== today || !isContact(h)) return;
+        const item = { id: r.id, row: r, entry: h };
+        out.done.push(item);
+        if (h.type === 'payment') out.payments.push(item);
+        else if (h.status === 'Promise to Pay') out.promises.push(item);
+      });
+    });
+    return out;
+  }
+
   // Follow-up schedule.
   // rows: [{ tab: 'due'|'overdue'|'upcoming', nextDate, alreadyDue, outstanding, history }]
   function scheduleSummary(rows, today) {
@@ -185,7 +206,7 @@
     return out;
   }
 
-  const api = { contactCounts, scheduleSummary, gplockSummary, casePplSummary, fmsSummary, ticketSummary, crmSummary, markaSummary };
+  const api = { contactCounts, scheduleSummary, scheduleDetails, gplockSummary, casePplSummary, fmsSummary, ticketSummary, crmSummary, markaSummary };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ModuleSummary = api;
 })(typeof window !== 'undefined' ? window : globalThis);

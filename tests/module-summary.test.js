@@ -166,3 +166,30 @@ test('contactCounts: visits, calls and WhatsApp by how the party was contacted, 
   assert.deepEqual(c.ptp, { count: 2, amount: 20000, withAmount: 1 });
   assert.deepEqual(c.paid, { count: 2, amount: 45000 });
 });
+
+test('scheduleDetails: the lists behind each schedule dashboard card match its numbers', () => {
+  const rows = [
+    { id: 'a', tab: 'due', nextDate: '2026-12-01', alreadyDue: 1000, outstanding: 1500, history: [
+      { type: 'followup', date: '2026-12-01', status: 'Promise to Pay', expected: 20000 },
+      { type: 'followup', date: '2026-11-30', status: 'Promise to Pay', expected: 99999 },
+      { type: 'followup', date: '2026-12-01', status: 'FMS: Bill sent' }
+    ] },
+    { id: 'b', tab: 'overdue', nextDate: '2026-11-20', alreadyDue: 5000, outstanding: 5000, history: [
+      { type: 'payment', date: '2026-12-01T10:30', status: 'Payment Received', amount: 15000 },
+      { type: 'followup', date: '2026-12-01', status: 'Call Not Picked' }
+    ] },
+    { id: 'c', tab: 'upcoming', nextDate: '2026-12-05', alreadyDue: 0, outstanding: 900, history: [] },
+    { id: 'd', tab: 'upcoming', nextDate: '2026-12-20', alreadyDue: 0, outstanding: 400, history: [] }
+  ];
+  const d = S.scheduleDetails(rows, TODAY);
+  const s = S.scheduleSummary(rows, TODAY);
+  assert.deepEqual(d.dueToday.map(r => r.id), ['a']);
+  assert.deepEqual(d.overdue.map(r => r.id), ['b']);
+  assert.deepEqual(d.next7.map(r => r.id), ['c'], 'only next follow-up within 7 days, like the card');
+  assert.equal(d.done.length, s.doneToday.entries);
+  assert.equal(d.promises.length, s.doneToday.ptp.count);
+  assert.equal(d.payments.length, s.doneToday.paid.count);
+  assert.deepEqual(d.promises.map(x => [x.id, x.entry.expected]), [['a', 20000]]);
+  assert.deepEqual(d.payments.map(x => [x.id, x.entry.amount]), [['b', 15000]]);
+  assert.ok(d.done.every(x => !/fms/i.test(x.entry.status)), 'FMS lines are not follow-up work');
+});
