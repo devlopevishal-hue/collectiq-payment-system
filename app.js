@@ -1972,13 +1972,15 @@ function scheduleDashHtml(active, tabOf) {
     outstanding: totalOutstanding(m),
     history: m.history
   })), iso(today));
+  // Parties that paid in full today are no longer on the list; their work and money still count.
+  s.doneToday = ModuleSummary.scheduleSummary(filtered(markas).filter(m => !m.casePpl).map(m => ({ history: m.history })), iso(today)).doneToday;
   const n = v => Number(v).toLocaleString('en-IN');
   return `<div class="mdash-grid">
     ${dashCard({ tone: 'amber', icon: '📞', label: 'Due today', value: n(s.dueToday.count), sub: `parties · due ${money(s.dueToday.amount)}`, onclick: "scheduleTabClick('due')" })}
     ${dashCard({ tone: 'red', icon: '⏰', label: 'Overdue', value: n(s.overdue.count), sub: `parties · due ${money(s.overdue.amount)}`, onclick: "scheduleTabClick('overdue')" })}
     ${dashCard({ tone: 'blue', icon: '📅', label: 'Next 7 days', value: n(s.next7.count), sub: `parties · ${money(s.next7.amount)}`, onclick: "scheduleTabClick('upcoming')" })}
     ${dashCard({ tone: 'green', icon: '✅', label: 'Done today', value: n(s.doneToday.entries), sub: `entries · ${n(s.doneToday.parties)} parties` })}
-    ${dashCard({ tone: 'purple', icon: '🤝', label: 'Promises today', value: n(s.doneToday.ptp.count), sub: money(s.doneToday.ptp.amount) })}
+    ${dashCard({ tone: 'purple', icon: '🤝', label: 'Promises today', value: n(s.doneToday.ptp.count), sub: !s.doneToday.ptp.count ? 'no promises yet' : s.doneToday.ptp.amount ? money(s.doneToday.ptp.amount) : 'amount not entered' })}
     ${dashCard({ tone: 'teal', icon: '💰', label: 'Collected today', value: money(s.doneToday.paid.amount), sub: `${n(s.doneToday.paid.count)} payments` })}
   </div>
   <div class="mdash-foot">Total ${n(s.parties)} parties · Already due ${money(s.alreadyDue)} · Outstanding ${money(s.outstanding)}</div>`;
@@ -2118,6 +2120,7 @@ function casePplView() {
     .sort((a, b) => String(b.casePpl.date || '').localeCompare(String(a.casePpl.date || '')));
   renderModuleDash('casePpl', () => {
     const s = ModuleSummary.casePplSummary(list.map(m => ({ outstanding: totalOutstanding(m), movedDate: m.casePpl.date, history: m.history })), iso(today));
+    s.paidToday = ModuleSummary.casePplSummary(filtered(markas).filter(m => m.casePpl).map(m => ({ history: m.history })), iso(today)).paidToday;
     return dashGrid([
       { tone: 'purple', icon: '📁', label: 'Case / PPL parties', value: dashNum(s.parties.count), sub: money(s.parties.amount) },
       { tone: 'amber', icon: '🆕', label: 'Moved today', value: dashNum(s.movedToday), sub: 'parties moved today' },
@@ -4293,24 +4296,34 @@ function visitsView() {
 
   const filterEl = document.getElementById('visitFilters');
   if (filterEl) {
+    // Search + "Filters" button; Doer / dates open on click (same as the other pages).
+    const visitActive = (!isUserRole && curDoer !== 'all' ? 1 : 0) + (F.visitFrom ? 1 : 0) + (F.visitTo ? 1 : 0);
+    const visitChips = [
+      !isUserRole && curDoer !== 'all' ? ['Doer: ' + curDoer, "F.visitDoer = 'all'"] : null,
+      F.visitFrom || F.visitTo ? [`Date: ${F.visitFrom ? fmt(F.visitFrom) : '…'} → ${F.visitTo ? fmt(F.visitTo) : '…'}`, "F.visitFrom = ''; F.visitTo = ''"] : null
+    ].filter(Boolean);
     redrawKeepingFocus(filterEl, `
-      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
-        <label style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;">Doer / Visitor:
+      <div class="filter-mobile-search-row">
+        <input type="text" class="filter-input search-input" placeholder="🔍 Search Party / Marka name..." value="${escapeHtml(F.visitSearch || '')}" oninput="F.visitSearch = this.value; visitsView();">
+        <button type="button" class="filter-adv-toggle-btn ${visitActive ? 'has-active' : ''}" onclick="toggleAdvFilters(this)">
+          ⚙ Filters <span class="filter-caret">▾</span> <span class="filter-count">${visitActive || ''}</span>
+        </button>
+      </div>
+      <div class="filter-primary-row">
+        <label class="f-field"><span>Doer / visitor</span>
           <select class="filter-input" onchange="F.visitDoer = this.value; visitsView();" ${isUserRole ? 'disabled' : ''}>
             ${isUserRole ? `<option value="${escapeHtml(currentUser.followperName)}">${escapeHtml(currentUser.followperName)}</option>` : `<option value="all">All Doers</option>` + followpers.map(f => `<option value="${escapeHtml(f)}" ${curDoer === f ? 'selected' : ''}>${escapeHtml(f)}</option>`).join('')}
           </select>
         </label>
-        <label style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;">From Date:
+        <label class="f-field"><span>From date</span>
           <input type="date" class="filter-input" value="${F.visitFrom || ''}" onchange="F.visitFrom = this.value; visitsView();">
         </label>
-        <label style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;">To Date:
+        <label class="f-field"><span>To date</span>
           <input type="date" class="filter-input" value="${F.visitTo || ''}" onchange="F.visitTo = this.value; visitsView();">
         </label>
-        <label style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;">Search Party:
-          <input type="text" class="filter-input" placeholder="Party / Marka..." value="${escapeHtml(F.visitSearch || '')}" oninput="F.visitSearch = this.value; visitsView();" style="width:140px;">
-        </label>
-        <button onclick="F.visitDoer='all'; F.visitFrom=''; F.visitTo=''; F.visitSearch=''; visitsView();" class="tiny-btn" style="margin:0;">Clear</button>
+        <button type="button" onclick="F.visitDoer='all'; F.visitFrom=''; F.visitTo=''; F.visitSearch=''; visitsView();" class="tiny-btn" style="margin:0; align-self:flex-end;">Clear</button>
       </div>
+      <div class="filter-chips">${visitChips.map(([label, reset]) => `<button type="button" class="filter-chip" onclick="${reset}; visitsView();">${escapeHtml(label)} <b>✕</b></button>`).join('')}</div>
       <div id="visitFilterNote" class="dash-filter-note" style="display:none;"></div>
     `);
     renderFilterNote('visitFilterNote');
@@ -4371,35 +4384,35 @@ function visitsView() {
   const uniquePartiesVisited = new Set(filteredVisits.map(v => v.marka)).size;
   const ptpsFromVisits = filteredVisits.filter(v => v.status === 'Promise to Pay').length;
 
-  renderModuleDash('visits', () => {
-    const rows = ActivityLog.collectActivity(activeMarkaList, { from: todayIso, to: todayIso, doer: curDoer === 'all' ? '' : curDoer, ownerOf });
-    const k = ActivityLog.kindCounts(rows);
-    const t = ActivityLog.totals(rows);
-    return dashGrid([
-      { tone: 'green', icon: '🚶', label: 'Visits today', value: dashNum(k.visit), sub: 'field visits today' },
-      { tone: 'blue', icon: '📞', label: 'Calls today', value: dashNum(k.call), sub: 'phone calls today' },
-      { tone: 'teal', icon: '💬', label: 'WhatsApp today', value: dashNum(k.whatsapp), sub: 'WhatsApp follow-ups' },
-      { tone: 'purple', icon: '🤝', label: 'Promises today', value: dashNum(t.ptps), sub: money(t.expected) },
-      { tone: 'amber', icon: '💰', label: 'Collected today', value: money(t.collected), sub: `${dashNum(t.payments)} payments` },
-      { tone: 'red', icon: '📋', label: 'Total activity', value: dashNum(k.all), sub: 'all entries today' }
-    ]);
-  });
+  const visitOverall = [
+    ['TOTAL FIELD VISITS', filteredVisits.length.toLocaleString('en-IN'), 'Filtered in-person visits'],
+    ["TODAY'S FIELD VISITS", todayVisitsCount.toLocaleString('en-IN'), 'Visits completed today'],
+    ['PARTIES VISITED', uniquePartiesVisited.toLocaleString('en-IN'), 'Distinct client locations'],
+    ['PTP SECURED ON VISIT', ptpsFromVisits.toLocaleString('en-IN'), 'Commitments collected in person']
+  ].map(x => `
+    <div class="metric">
+      <div class="metric-top"><span>${x[0]}</span></div>
+      <strong>${x[1]}</strong>
+      <small>${x[2]}</small>
+    </div>
+  `).join('');
 
-  const metricsEl = document.getElementById('visitMetrics');
-  if (metricsEl) {
-    metricsEl.innerHTML = [
-      ['TOTAL FIELD VISITS', filteredVisits.length.toLocaleString('en-IN'), 'Filtered in-person visits'],
-      ["TODAY'S FIELD VISITS", todayVisitsCount.toLocaleString('en-IN'), 'Visits completed today'],
-      ['PARTIES VISITED', uniquePartiesVisited.toLocaleString('en-IN'), 'Distinct client locations'],
-      ['PTP SECURED ON VISIT', ptpsFromVisits.toLocaleString('en-IN'), 'Commitments collected in person']
-    ].map(x => `
-      <div class="metric">
-        <div class="metric-top"><span>${x[0]}</span></div>
-        <strong>${x[1]}</strong>
-        <small>${x[2]}</small>
-      </div>
-    `).join('');
-  }
+  renderModuleDash('visits', () => {
+    // Every party, also ones that paid in full today (their money counts too).
+    const rows = ActivityLog.collectActivity(filtered(markas), { from: todayIso, to: todayIso, doer: curDoer === 'all' ? '' : curDoer, ownerOf });
+    const c = ModuleSummary.contactCounts(rows);
+    const ptpSub = !c.ptp.count ? 'no promises yet'
+      : c.ptp.withAmount ? `${money(c.ptp.amount)} (${dashNum(c.ptp.withAmount)} with amount)`
+      : 'amount not entered';
+    return dashGrid([
+      { tone: 'green', icon: '🚶', label: 'Visits today', value: dashNum(c.visits), sub: 'field visits today' },
+      { tone: 'blue', icon: '📞', label: 'Calls today', value: dashNum(c.calls), sub: 'phone calls today' },
+      { tone: 'teal', icon: '💬', label: 'WhatsApp today', value: dashNum(c.whatsapp), sub: 'WhatsApp follow-ups' },
+      { tone: 'purple', icon: '🤝', label: 'Promises today', value: dashNum(c.ptp.count), sub: ptpSub },
+      { tone: 'amber', icon: '💰', label: 'Collected today', value: money(c.paid.amount), sub: `${dashNum(c.paid.count)} payments` },
+      { tone: 'red', icon: '📋', label: 'Total activity', value: dashNum(c.total), sub: 'all entries today' }
+    ]) + `<div class="mdash-sub">Overall (visit log)</div><div class="metrics mini mdash-overall">${visitOverall}</div>`;
+  });
 
   // Subtab 1: Daily Visit Log
   const visitTbody = document.getElementById('visitTable');

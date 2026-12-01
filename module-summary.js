@@ -164,7 +164,28 @@
     return out;
   }
 
-  const api = { scheduleSummary, gplockSummary, casePplSummary, fmsSummary, ticketSummary, crmSummary, markaSummary };
+  // Field Visits: today's activity rows (ActivityLog.collectActivity) counted by
+  // how the party was contacted, whatever the outcome (a visit where money was
+  // collected is still a visit). Same mode words as the visit log.
+  function contactCounts(rows) {
+    const out = { visits: 0, calls: 0, whatsapp: 0, total: 0, ptp: { count: 0, amount: 0, withAmount: 0 }, paid: { count: 0, amount: 0 } };
+    (rows || []).filter(Boolean).forEach(r => {
+      out.total++;
+      const mode = String(r.mode || '').toLowerCase();
+      if (mode.includes('person') || mode.includes('visit')) out.visits++;
+      else if (mode.includes('whatsapp')) out.whatsapp++;
+      else if (mode.includes('phone') || mode.includes('call')) out.calls++;
+      if (r.ptp) {
+        out.ptp.count++;
+        out.ptp.amount += num(r.expected);
+        if (num(r.expected) > 0) out.ptp.withAmount++;
+      }
+      if (r.kind === 'payment') { out.paid.count++; out.paid.amount += num(r.amount); }
+    });
+    return out;
+  }
+
+  const api = { contactCounts, scheduleSummary, gplockSummary, casePplSummary, fmsSummary, ticketSummary, crmSummary, markaSummary };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ModuleSummary = api;
 })(typeof window !== 'undefined' ? window : globalThis);

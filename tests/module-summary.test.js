@@ -148,3 +148,21 @@ test('markaSummary: parties, unassigned, no CRR, already due, GP locked', () => 
   assert.equal(s.alreadyDue, 400);
   assert.equal(s.locked, 1);
 });
+
+test('contactCounts: visits, calls and WhatsApp by how the party was contacted, whatever the outcome', () => {
+  const c = S.contactCounts([
+    { mode: 'In Person Visit', kind: 'payment', ptp: false, expected: 0, amount: 40000 },
+    { mode: 'In Person Visit', kind: 'visit', ptp: true, expected: 0, amount: 0 },
+    { mode: 'Phone Call', kind: 'payment', ptp: false, expected: 0, amount: 5000 },
+    { mode: 'Phone Call', kind: 'call', ptp: true, expected: 20000, amount: 0 },
+    { mode: 'WhatsApp', kind: 'whatsapp', ptp: false, expected: 0, amount: 0 },
+    { mode: '', kind: 'other', ptp: false, expected: 0, amount: 0 },
+    null
+  ]);
+  assert.equal(c.visits, 2, 'a visit where payment was collected is still a visit');
+  assert.equal(c.calls, 2);
+  assert.equal(c.whatsapp, 1);
+  assert.equal(c.total, 6);
+  assert.deepEqual(c.ptp, { count: 2, amount: 20000, withAmount: 1 });
+  assert.deepEqual(c.paid, { count: 2, amount: 45000 });
+});
