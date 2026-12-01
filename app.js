@@ -3556,15 +3556,29 @@ function helpTicketsView() {
   
   const filterEl = document.getElementById('helpTicketFilters');
   if (filterEl) {
+    // Search + "Filters" button; Scope / Status / Priority open on click (same as the other pages).
+    // "+ Create Help Ticket" stays in the page header above.
+    const statusNames = { Active: 'Open & In-Progress', Open: 'Open & In-Progress', 'In Progress': 'In-Progress', Resolved: 'Done / Resolved' };
+    const htChips = [
+      curScope !== 'all' ? ['Scope: Assigned to / created by me', "F.htScope = 'all'"] : null,
+      curStatus !== 'All' ? ['Status: ' + (statusNames[curStatus] || curStatus), "F.htStatus = 'All'"] : null,
+      curPriority !== 'all' ? ['Priority: ' + curPriority, "F.htPriority = 'all'"] : null
+    ].filter(Boolean);
     redrawKeepingFocus(filterEl, `
-      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
-        <label style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;">View Scope:
+      <div class="filter-mobile-search-row">
+        <input type="text" class="filter-input search-input" placeholder="🔍 Search party / subject..." value="${escapeHtml(F.htSearch || '')}" oninput="F.htSearch = this.value; helpTicketsView();">
+        <button type="button" class="filter-adv-toggle-btn ${htChips.length ? 'has-active' : ''}" onclick="toggleAdvFilters(this)">
+          ⚙ Filters <span class="filter-caret">▾</span> <span class="filter-count">${htChips.length || ''}</span>
+        </button>
+      </div>
+      <div class="filter-primary-row">
+        <label class="f-field"><span>View scope</span>
           <select class="filter-input" onchange="F.htScope = this.value; helpTicketsView();">
             <option value="all" ${curScope === 'all' ? 'selected' : ''}>All Team Tickets</option>
             <option value="mine" ${curScope === 'mine' ? 'selected' : ''}>Assigned to Me / Created by Me</option>
           </select>
         </label>
-        <label style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;">Status:
+        <label class="f-field"><span>Status</span>
           <select class="filter-input" onchange="F.htStatus = this.value; helpTicketsView();">
             <option value="All" ${curStatus === 'All' ? 'selected' : ''}>All Statuses</option>
             <option value="Active" ${curStatus === 'Active' || curStatus === 'Open' ? 'selected' : ''}>Open &amp; In-Progress (Pending)</option>
@@ -3572,7 +3586,7 @@ function helpTicketsView() {
             <option value="Resolved" ${curStatus === 'Resolved' ? 'selected' : ''}>Done / Resolved</option>
           </select>
         </label>
-        <label style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;">Priority:
+        <label class="f-field"><span>Priority</span>
           <select class="filter-input" onchange="F.htPriority = this.value; helpTicketsView();">
             <option value="all" ${curPriority === 'all' ? 'selected' : ''}>All Priorities</option>
             <option value="Critical" ${curPriority === 'Critical' ? 'selected' : ''}>Critical</option>
@@ -3580,11 +3594,8 @@ function helpTicketsView() {
             <option value="Normal" ${curPriority === 'Normal' ? 'selected' : ''}>Normal</option>
           </select>
         </label>
-        <label style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;">Search:
-          <input type="text" class="filter-input" placeholder="Search party / subject..." value="${escapeHtml(F.htSearch || '')}" oninput="F.htSearch = this.value; helpTicketsView();" style="width:160px;">
-        </label>
-        <button onclick="openHelpTicketModal()" class="btn primary" style="padding:6px 12px; font-size:12px; font-weight:700;">+ Create Help Ticket</button>
       </div>
+      <div class="filter-chips">${htChips.map(([label, reset]) => `<button type="button" class="filter-chip" onclick="${reset}; helpTicketsView();">${escapeHtml(label)} <b>✕</b></button>`).join('')}</div>
     `);
   }
 
@@ -3654,6 +3665,19 @@ function helpTicketsView() {
     }
   });
 
+  const ticketOverall = [
+    ['OPEN / IN PROGRESS', openCount.toLocaleString('en-IN'), 'Active helper tasks pending resolution'],
+    [isUserRole ? 'ASSIGNED TO ME' : 'CRITICAL / HIGH', isUserRole ? assignedToMe.toLocaleString('en-IN') : highCount.toLocaleString('en-IN'), isUserRole ? 'My helper action tasks' : 'Urgent tickets'],
+    ['RESOLVED & DONE', resolvedCount.toLocaleString('en-IN'), 'Representative actions completed'],
+    ['TOTAL TICKETS', list.length.toLocaleString('en-IN'), 'Total tickets in system']
+  ].map(x => `
+    <div class="metric">
+      <div class="metric-top"><span>${x[0]}</span></div>
+      <strong>${x[1]}</strong>
+      <small>${x[2]}</small>
+    </div>
+  `).join('');
+
   renderModuleDash('helpTickets', () => {
     const s = ModuleSummary.ticketSummary(list, todayStr);
     return dashGrid([
@@ -3662,24 +3686,8 @@ function helpTicketsView() {
       { tone: 'amber', icon: '⏳', label: 'Follow-up due', value: dashNum(s.followDue), sub: 'next date today or passed' },
       { tone: 'purple', icon: '🆕', label: 'Raised today', value: dashNum(s.newToday), sub: 'tickets raised today' },
       { tone: 'green', icon: '✅', label: 'Resolved today', value: dashNum(s.resolvedToday), sub: 'tickets resolved today' }
-    ]);
+    ]) + `<div class="mdash-sub">Overall</div><div class="metrics mini mdash-overall">${ticketOverall}</div>`;
   });
-
-  const metricsEl = document.getElementById('helpTicketMetrics');
-  if (metricsEl) {
-    metricsEl.innerHTML = [
-      ['OPEN / IN PROGRESS', openCount.toLocaleString('en-IN'), 'Active helper tasks pending resolution'],
-      [isUserRole ? 'ASSIGNED TO ME' : 'CRITICAL / HIGH', isUserRole ? assignedToMe.toLocaleString('en-IN') : highCount.toLocaleString('en-IN'), isUserRole ? 'My helper action tasks' : 'Urgent tickets'],
-      ['RESOLVED & DONE', resolvedCount.toLocaleString('en-IN'), 'Representative actions completed'],
-      ['TOTAL TICKETS', list.length.toLocaleString('en-IN'), 'Total tickets in system']
-    ].map(x => `
-      <div class="metric">
-        <div class="metric-top"><span>${x[0]}</span></div>
-        <strong>${x[1]}</strong>
-        <small>${x[2]}</small>
-      </div>
-    `).join('');
-  }
 
   const tableEl = document.getElementById('helpTicketTable');
   if (tableEl) {
