@@ -1,9 +1,9 @@
 // CollectIQ Progressive Web App Service Worker
-const VERSION = '6.42.0';
+const VERSION = '6.43.0';
 const CACHE_NAME = 'collectiq-v' + VERSION;
 const APP_FILES = [
   'styles.css', 'mobile-app.css',
-  'activity-log.js', 'party-check.js', 'list-filters.js', 'save-guard.js', 'db-config.js',
+  'activity-log.js', 'party-check.js', 'list-filters.js', 'module-summary.js', 'save-guard.js', 'db-config.js',
   'supabase-store.js', 'auth.js', 'party-sync.js', 'followup-actions.js', 'ticket-actions.js',
   'payment-upload.js', 'payment-reverse.js', 'app.js', 'party-health.js', 'party-health-view.js', 'ai-tools.js', 'ai-chat.js', 'mobile-app.js'
 ];

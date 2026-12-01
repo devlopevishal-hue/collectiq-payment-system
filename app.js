@@ -1819,6 +1819,146 @@ function filterBillModalRows(query) {
   });
 }
 
+// ---- Row "⋯ More" menu: one main button stays on the row, the rest open here ----
+const ROW_ACTIONS = {
+  followup: { icon: '📞', label: 'Update Follow-up', color: '#087454', run: id => openFollowup(id) },
+  bills: { icon: '📄', label: 'Bills', color: '#2563eb', run: id => openBillDetails(id) },
+  payments: { icon: '₹', label: 'Payments', color: '#0f766e', run: id => openPaymentHistory(id) },
+  history: { icon: '🕘', label: 'History', color: '#7c3aed', run: id => openHistory(id) },
+  health: { icon: '🩺', label: 'Health', color: '#db2777', run: id => openPartyHealth(id) },
+  hod: { icon: '⚖️', label: 'HOD Action', color: '#b91c1c', run: id => openSalesHodModal(id) },
+  reassignTicket: { icon: '🔁', label: 'Reassign', color: '#2563eb', run: id => openReassignTicketModal(id) },
+  escDetails: { icon: '👁️', label: 'Details', color: '#d97706', run: (markaId, escId) => openEscalationDetails(markaId, escId) }
+};
+
+// items: [[actionName, ...args]], e.g. [['history', 'm_12']]. Unknown or empty entries are skipped.
+function rowMoreButton(items) {
+  const list = (items || []).filter(x => x && ROW_ACTIONS[x[0]] && x[1] != null && x[1] !== '');
+  if (!list.length) return '';
+  return `<button type="button" class="row-action row-more-btn" data-more="${escapeHtml(JSON.stringify(list))}" onclick="openRowMore(event, this)" aria-haspopup="menu" aria-expanded="false" title="More actions">⋯ <span class="row-more-label">More</span></button>`;
+}
+
+// The usual party buttons: Bills, Payments, History, Health.
+function partyMoreButton(id, extra) {
+  return rowMoreButton([...(extra || []), ['bills', id], ['payments', id], ['history', id], ['health', id]]);
+}
+
+function closeRowMore() {
+  const menu = document.getElementById('rowMoreMenu');
+  if (menu) menu.remove();
+  document.querySelectorAll('.row-more-btn[aria-expanded="true"]').forEach(b => {
+    b.setAttribute('aria-expanded', 'false');
+    b.classList.remove('open');
+  });
+}
+
+function openRowMore(event, btn) {
+  if (event) event.stopPropagation();
+  const wasOpen = btn.getAttribute('aria-expanded') === 'true';
+  closeRowMore();
+  if (wasOpen) return;
+  let entries = [];
+  try { entries = JSON.parse(btn.dataset.more || '[]'); } catch (e) { entries = []; }
+  const menu = document.createElement('div');
+  menu.id = 'rowMoreMenu';
+  menu.className = 'row-more-menu';
+  menu.setAttribute('role', 'menu');
+  entries.forEach(([name, ...args]) => {
+    const a = ROW_ACTIONS[name];
+    if (!a) return;
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'row-more-item';
+    item.setAttribute('role', 'menuitem');
+    item.style.setProperty('--more-color', a.color);
+    item.innerHTML = `<span class="row-more-icon">${a.icon}</span><span>${escapeHtml(a.label)}</span>`;
+    item.onclick = e => { e.stopPropagation(); closeRowMore(); a.run(...args); };
+    menu.appendChild(item);
+  });
+  document.body.appendChild(menu);
+  btn.setAttribute('aria-expanded', 'true');
+  btn.classList.add('open');
+  // Fixed position next to the button, kept inside the screen.
+  const r = btn.getBoundingClientRect();
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  let left = Math.min(r.right - w, window.innerWidth - w - 8);
+  left = Math.max(8, left);
+  let top = r.bottom + 6;
+  if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+  menu.style.left = left + 'px';
+  menu.style.top = top + 'px';
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('#rowMoreMenu')) closeRowMore();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeRowMore(); });
+window.addEventListener('scroll', closeRowMore, true);
+window.addEventListener('resize', closeRowMore);
+
+// ---- Page dashboards: a "Dashboard" toggle at the top of a page ----
+function moduleDashOpen(page) {
+  try { return localStorage.getItem('collectiq_dash_' + page) === '1'; } catch (e) { return false; }
+}
+
+function toggleModuleDash(page) {
+  const open = !moduleDashOpen(page);
+  try { localStorage.setItem('collectiq_dash_' + page, open ? '1' : '0'); } catch (e) { /* view still toggles */ }
+  renderAll();
+}
+
+function renderModuleDash(page, build) {
+  const box = document.getElementById(page + 'Dash');
+  const btn = document.getElementById(page + 'DashBtn');
+  if (!box) return;
+  const open = moduleDashOpen(page);
+  if (btn) {
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.classList.toggle('open', open);
+  }
+  box.hidden = !open;
+  if (open) box.innerHTML = build();
+}
+
+function dashCard({ tone, icon, label, value, sub, onclick }) {
+  const click = onclick ? ` onclick="${onclick}" role="button" tabindex="0"` : '';
+  return `<div class="mdash-card tone-${tone}${onclick ? ' is-link' : ''}"${click}>
+    <div class="mdash-top"><span class="mdash-icon">${icon}</span><span class="mdash-label">${label}</span></div>
+    <strong>${value}</strong>
+    <small>${sub || ''}</small>
+  </div>`;
+}
+
+const dashNum = v => (Number(v) || 0).toLocaleString('en-IN');
+
+function dashGrid(cards, foot) {
+  return `<div class="mdash-grid cols-${Math.min(cards.length, 6)}">${cards.map(dashCard).join('')}</div>${foot ? `<div class="mdash-foot">${foot}</div>` : ''}`;
+}
+
+function scheduleTabClick(name) {
+  const t = document.querySelector(`.tab[data-filter="${name}"]`);
+  if (t) t.click();
+}
+
+function scheduleDashHtml(active, tabOf) {
+  const s = ModuleSummary.scheduleSummary(active.map(m => ({
+    tab: tabOf.get(m),
+    nextDate: m.nextDate,
+    alreadyDue: alreadyDueAmount(m),
+    outstanding: totalOutstanding(m),
+    history: m.history
+  })), iso(today));
+  const n = v => Number(v).toLocaleString('en-IN');
+  return `<div class="mdash-grid">
+    ${dashCard({ tone: 'amber', icon: '📞', label: 'Aaj karne hain', value: n(s.dueToday.count), sub: `parties · due ${money(s.dueToday.amount)}`, onclick: "scheduleTabClick('due')" })}
+    ${dashCard({ tone: 'red', icon: '⏰', label: 'Follow-up late', value: n(s.overdue.count), sub: `parties · due ${money(s.overdue.amount)}`, onclick: "scheduleTabClick('overdue')" })}
+    ${dashCard({ tone: 'blue', icon: '📅', label: 'Agle 7 din', value: n(s.next7.count), sub: `parties · ${money(s.next7.amount)}`, onclick: "scheduleTabClick('upcoming')" })}
+    ${dashCard({ tone: 'green', icon: '✅', label: 'Aaj ho gaye', value: n(s.doneToday.entries), sub: `entries · ${n(s.doneToday.parties)} parties` })}
+    ${dashCard({ tone: 'purple', icon: '🤝', label: 'Aaj ke promise', value: n(s.doneToday.ptp.count), sub: money(s.doneToday.ptp.amount) })}
+    ${dashCard({ tone: 'teal', icon: '💰', label: 'Aaj aaya payment', value: money(s.doneToday.paid.amount), sub: `${n(s.doneToday.paid.count)} payments` })}
+  </div>
+  <div class="mdash-foot">Total ${n(s.parties)} parties · Already due ${money(s.alreadyDue)} · Outstanding ${money(s.outstanding)}</div>`;
+}
+
 function schedule() {
   const container = document.getElementById('schedule');
   if (!container) return;
@@ -1844,9 +1984,11 @@ function schedule() {
   const tabUpcoming = document.querySelector('.tab[data-filter="upcoming"]');
   if (tabUpcoming) tabUpcoming.innerHTML = `Upcoming <span>${upcomingCount}</span>`;
   
+  renderModuleDash('schedule', () => scheduleDashHtml(active, tabOf));
+
   let list = active;
   if (tab === 'due' || tab === 'overdue' || tab === 'upcoming') list = inTab(tab);
-  
+
   const { col, dir } = SORTS.schedule;
   list.sort((a, b) => {
     let va, vb;
@@ -1931,12 +2073,9 @@ function schedule() {
         <td class="col-last hide-on-mobile" data-label="Last Contact"><span class="m-val">${fmt(m.lastDate)}</span></td>
         <td class="col-status hide-on-mobile">${badge}</td>
         <td class="col-actions">
-          <div class="m-card-actions-grid">
+          <div class="m-card-actions-grid has-more">
             <button onclick="openFollowup('${m.id}')" class="row-action btn-update-primary" style="background:#087454;color:#fff;font-weight:800;">Update Follow-up</button>
-            <button onclick="openBillDetails('${m.id}')" class="row-action">📄 Bills</button>
-            <button onclick="openPaymentHistory('${m.id}')" class="row-action">₹ Payments</button>
-            <button onclick="openHistory('${m.id}')" class="row-action">History</button>
-            <button onclick="openPartyHealth('${m.id}')" class="row-action" title="Party current status &amp; health report">🩺 Health</button>
+            ${partyMoreButton(m.id)}
           </div>
         </td>
       </tr>
@@ -1952,6 +2091,15 @@ function casePplView() {
   if (!tbody) return;
   const list = filtered().filter(m => m.casePpl)
     .sort((a, b) => String(b.casePpl.date || '').localeCompare(String(a.casePpl.date || '')));
+  renderModuleDash('casePpl', () => {
+    const s = ModuleSummary.casePplSummary(list.map(m => ({ outstanding: totalOutstanding(m), movedDate: m.casePpl.date, history: m.history })), iso(today));
+    return dashGrid([
+      { tone: 'purple', icon: '📁', label: 'Case / PPL parties', value: dashNum(s.parties.count), sub: money(s.parties.amount) },
+      { tone: 'amber', icon: '🆕', label: 'Aaj aaye', value: dashNum(s.movedToday), sub: 'parties moved today' },
+      { tone: 'blue', icon: '📅', label: 'Is mahine aaye', value: dashNum(s.movedThisMonth), sub: 'parties this month' },
+      { tone: 'teal', icon: '💰', label: 'Aaj aaya payment', value: money(s.paidToday.amount), sub: `${dashNum(s.paidToday.count)} payments` }
+    ]);
+  });
   const metricsEl = document.getElementById('casePplMetrics');
   if (metricsEl) {
     const amt = list.reduce((s, m) => s + totalOutstanding(m), 0);
@@ -1978,9 +2126,9 @@ function casePplView() {
       <td data-label="Moved On"><span class="m-val">${fmt(m.casePpl.date)}<br><small style="color:#788882;">by ${escapeHtml(m.casePpl.by || '')}</small></span></td>
       <td data-label="Remark"><span class="m-val">${escapeHtml(m.casePpl.remark || '—')}</span></td>
       <td class="col-actions">
-        <div class="m-card-actions-grid">
+        <div class="m-card-actions-grid has-more">
           <button onclick="resumeCaseFollowup('${m.id}')" class="row-action btn-update-primary">Resume follow-up</button>
-          <button onclick="openBillDetails('${m.id}')" class="row-action">📄 Bills</button>
+          ${partyMoreButton(m.id)}
         </div>
       </td>
     </tr>
@@ -2029,6 +2177,26 @@ function locks() {
   });
   
   updateSortIcons('gplock');
+
+  renderModuleDash('gplock', () => {
+    const s = ModuleSummary.gplockSummary(filtered().filter(m => !m.casePpl || isLocked(m)).map(m => {
+      const oldest = oldestDueDate(m);
+      return {
+        locked: !!isLocked(m),
+        lockDate: oldest ? addDaysToIso(oldest, 19) : '',
+        outstanding: totalOutstanding(m),
+        hod: !!(m.salesHodAction && m.salesHodAction.action),
+        history: m.history
+      };
+    }), iso(today));
+    return dashGrid([
+      { tone: 'red', icon: '🔒', label: 'GP locked', value: dashNum(s.locked.count), sub: money(s.locked.amount) },
+      { tone: 'amber', icon: '⚠️', label: '7 din me lock', value: dashNum(s.soon.count), sub: `bachao · ${money(s.soon.amount)}` },
+      { tone: 'purple', icon: '⚖️', label: 'HOD action baaki', value: dashNum(s.hodPending), sub: 'locked, no HOD directive' },
+      { tone: 'blue', icon: '📞', label: 'Aaj baat hui', value: dashNum(s.talkedToday), sub: 'locked parties contacted' },
+      { tone: 'teal', icon: '💰', label: 'Aaj aaya payment', value: money(s.paidToday.amount), sub: `${dashNum(s.paidToday.count)} payments from locked` }
+    ]);
+  });
 
   const metricsEl = document.getElementById('lockMetrics');
   if (metricsEl) {
@@ -2089,12 +2257,9 @@ function locks() {
           <td class="col-hod" data-label="HOD Directive" style="max-width:100%;"><div class="m-val">${hodBadge}</div></td>
           <td class="col-last hide-on-mobile" data-label="Last Contact"><span class="m-val">${fmt(m.lastDate)}</span></td>
           <td class="col-actions">
-            <div class="m-card-actions-grid">
+            <div class="m-card-actions-grid has-more">
               <button onclick="openPayment('${m.id}')" class="row-action btn-update-primary" style="background:#087454; color:#fff; font-weight:700;">+ Clear Payment ₹</button>
-              <button onclick="openSalesHodModal('${m.id}')" class="row-action" style="background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; font-weight:700;">HOD Action</button>
-              <button onclick="openBillDetails('${m.id}')" class="row-action">📄 Bills</button>
-              <button onclick="openHistory('${m.id}')" class="row-action">History</button>
-              <button onclick="openPartyHealth('${m.id}')" class="row-action" title="Party current status &amp; health report">🩺 Health</button>
+              ${partyMoreButton(m.id, [['hod', m.id]])}
             </div>
           </td>
         </tr>
@@ -2358,6 +2523,17 @@ function fmsView() {
     });
   });
 
+  renderModuleDash('fms', () => {
+    const s = ModuleSummary.fmsSummary(allTasks, iso(today));
+    return dashGrid([
+      { tone: 'amber', icon: '📌', label: 'Aaj ke task', value: dashNum(s.today), sub: 'planned for today' },
+      { tone: 'red', icon: '⏰', label: 'Late task', value: dashNum(s.late), sub: 'planned date passed' },
+      { tone: 'blue', icon: '📅', label: 'Agle 7 din', value: dashNum(s.next7), sub: 'tasks coming up' },
+      { tone: 'green', icon: '✅', label: 'Aaj done', value: dashNum(s.doneToday), sub: 'tasks marked done today' },
+      { tone: 'purple', icon: '⭐', label: 'On-time', value: `${s.onTime.pct}%`, sub: `${dashNum(s.onTime.onTime)} of ${dashNum(s.onTime.done)} done tasks` }
+    ]);
+  });
+
   // Render Metrics
   document.getElementById('fmsMetrics').innerHTML = [
     ['TOTAL FMS MILESTONES', totalTasksCount.toLocaleString('en-IN'), 'Filtered collection milestones'],
@@ -2446,11 +2622,14 @@ function fmsView() {
         </td>
         <td>${statusBadge}</td>
         <td>
+          <div class="row-actions-inline">
           ${t.isDone ? `
             <button onclick="openFmsModal('${t.markaId}', '${t.code}')" class="row-action" style="background:#edf7f2; color:#087454; border:1px solid #c0e7d5; font-size:11px;">👁️ View / Edit</button>
           ` : `
             <button onclick="openFmsModal('${t.markaId}', '${t.code}')" class="row-action" style="background:#087454; color:#fff; font-weight:700; font-size:11px;">Mark Done ✓</button>
           `}
+          ${partyMoreButton(t.markaId)}
+          </div>
         </td>
       </tr>
     `;
@@ -3194,6 +3373,17 @@ function markaView() {
   });
   
   updateSortIcons('markas');
+
+  renderModuleDash('markas', () => {
+    const s = ModuleSummary.markaSummary(list.map(m => ({ owner: ownerOf(m), crr: crrOf(m), outstanding: totalOutstanding(m), alreadyDue: alreadyDueAmount(m), locked: !!isLocked(m) })));
+    return dashGrid([
+      { tone: 'blue', icon: '🏢', label: 'Parties', value: dashNum(s.parties.count), sub: money(s.parties.amount) },
+      { tone: 'red', icon: '🙋', label: 'Followper nahi', value: dashNum(s.unassigned), sub: 'parties unassigned' },
+      { tone: 'amber', icon: '👔', label: 'CRR nahi', value: dashNum(s.noCrr), sub: 'no senior (CRR) person' },
+      { tone: 'purple', icon: '⏰', label: 'Already due', value: money(s.alreadyDue), sub: 'due date passed' },
+      { tone: 'teal', icon: '🔒', label: 'GP locked', value: dashNum(s.locked), sub: 'parties 19+ days overdue' }
+    ]);
+  });
   
   const accSummary = document.getElementById('accountabilitySummary');
   if (accSummary) {
@@ -3244,7 +3434,10 @@ function markaView() {
           <td class="col-owner hide-on-mobile" data-label="Followper"><span class="status ${ownerOf(m) === 'Unassigned' ? 'overdue' : 'active'}">${escapeHtml(ownerOf(m))}</span></td>
           <td class="col-crr" data-label="CRR Person"><span class="status active" style="background:#e8f4ef; color:#087454; font-weight:700;">${escapeHtml(crrOf(m))}</span></td>
           <td class="col-actions">
-            <button onclick="assign('${escapeHtml(m.marka).replace(/'/g, "\\'")}', '${escapeHtml(ownerOf(m)).replace(/'/g, "\\'")}', '${escapeHtml(crrOf(m)).replace(/'/g, "\\'")}')" class="row-action btn-update-primary" style="background:#087454;color:#fff;font-weight:700;width:100%;">${ownerOf(m) === 'Unassigned' ? 'Assign Personnel' : 'Reassign Personnel'}</button>
+            <div class="m-card-actions-grid has-more">
+            <button onclick="assign('${escapeHtml(m.marka).replace(/'/g, "\\'")}', '${escapeHtml(ownerOf(m)).replace(/'/g, "\\'")}', '${escapeHtml(crrOf(m)).replace(/'/g, "\\'")}')" class="row-action btn-update-primary" style="background:#087454;color:#fff;font-weight:700;">${ownerOf(m) === 'Unassigned' ? 'Assign Personnel' : 'Reassign Personnel'}</button>
+            ${partyMoreButton(m.id, [['followup', m.id]])}
+            </div>
           </td>
         </tr>
       `;
@@ -3431,6 +3624,17 @@ function helpTicketsView() {
     }
   });
 
+  renderModuleDash('helpTickets', () => {
+    const s = ModuleSummary.ticketSummary(list, todayStr);
+    return dashGrid([
+      { tone: 'blue', icon: '🎫', label: 'Open tickets', value: dashNum(s.open), sub: 'open / in progress' },
+      { tone: 'red', icon: '🚨', label: 'Urgent', value: dashNum(s.urgent), sub: 'critical / high, open' },
+      { tone: 'amber', icon: '⏳', label: 'Follow-up due', value: dashNum(s.followDue), sub: 'next date today or passed' },
+      { tone: 'purple', icon: '🆕', label: 'Aaj bane', value: dashNum(s.newToday), sub: 'tickets raised today' },
+      { tone: 'green', icon: '✅', label: 'Aaj solve', value: dashNum(s.resolvedToday), sub: 'tickets resolved today' }
+    ]);
+  });
+
   const metricsEl = document.getElementById('helpTicketMetrics');
   if (metricsEl) {
     metricsEl.innerHTML = [
@@ -3504,16 +3708,18 @@ function helpTicketsView() {
           <td><b style="color:#087454;">${escapeHtml(t.assignedHelper || '—')}</b></td>
           <td>${statusBadge}</td>
           <td>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <div class="row-actions-inline">
               ${!isResolved ? `
                 <button onclick="openResolveTicketModal('${t.id}')" class="row-action" style="background:#087454; color:#fff; font-weight:700; font-size:11px; padding:4px 8px;">Action / Follow-up ⏳</button>
               ` : `
                 <button onclick="openResolveTicketModal('${t.id}')" class="row-action" style="background:#edf7f2; color:#087454; border:1px solid #c0e7d5; font-size:11px; padding:4px 8px;">👁️ Action Details</button>
               `}
-              ${(!isResolved && currentUser && (currentUser.role === 'admin' || currentUser.role === 'superuser' || currentUser.email === 'devlope.vishal@gmail.com')) ? `
-                <button onclick="openReassignTicketModal('${t.id}')" class="row-action" style="background:#eef4ff; color:#2563eb; border:1px solid #bfdbfe; font-size:11px; padding:4px 8px;">🔁 Reassign</button>
-              ` : ''}
-              ${t.markaId ? `<button onclick="openHistory('${t.markaId}')" class="row-action" style="background:#f4f7f6; color:#087454; border:1px solid #d2ebe0;">👁️ Timeline</button>` : ''}
+              ${rowMoreButton([
+                (!isResolved && currentUser && (currentUser.role === 'admin' || currentUser.role === 'superuser' || currentUser.email === 'devlope.vishal@gmail.com')) ? ['reassignTicket', t.id] : null,
+                t.markaId ? ['history', t.markaId] : null,
+                t.markaId ? ['bills', t.markaId] : null,
+                t.markaId ? ['health', t.markaId] : null
+              ])}
             </div>
           </td>
         </tr>
@@ -3895,6 +4101,16 @@ function crmEscalationsView() {
     }
   });
 
+  renderModuleDash('crmEscalations', () => {
+    const s = ModuleSummary.crmSummary(filteredEscs, iso(today));
+    return dashGrid([
+      { tone: 'red', icon: '📢', label: 'Open complaints', value: dashNum(s.open), sub: 'claims / complaints open' },
+      { tone: 'amber', icon: '🐢', label: '7+ din purane', value: dashNum(s.old), sub: 'open for a week or more' },
+      { tone: 'blue', icon: '🆕', label: 'Aaj aaye', value: dashNum(s.newToday), sub: 'logged today' },
+      { tone: 'green', icon: '✅', label: 'Aaj resolve', value: dashNum(s.resolvedToday), sub: 'settled today' }
+    ]);
+  });
+
   const metricsEl = document.getElementById('crmEscMetrics');
   if (metricsEl) {
     metricsEl.innerHTML = [
@@ -3943,13 +4159,13 @@ function crmEscalationsView() {
             ` : '<span style="color:#788882;">Pending resolution</span>'}
           </td>
           <td>
-            <div style="display:flex; gap:6px;">
+            <div class="row-actions-inline">
               ${isOpen ? `
                 <button onclick="openResolution('${e.markaId}', '${e.id}')" class="row-action" style="background:#087454; color:#fff; font-weight:700;">Resolve & Settle</button>
               ` : `
                 <button onclick="openEscalationDetails('${e.markaId}', '${e.id}')" class="row-action" style="background:#edf7f2; color:#087454; border:1px solid #c0e7d5;">👁️ Details</button>
               `}
-              <button onclick="openHistory('${e.markaId}')" class="row-action" style="background:#f4f7f6; color:#087454; border:1px solid #d2ebe0;">👁️ Timeline</button>
+              ${rowMoreButton([['history', e.markaId], ['bills', e.markaId], ['health', e.markaId]])}
             </div>
           </td>
         </tr>
@@ -4128,6 +4344,20 @@ function visitsView() {
   const uniquePartiesVisited = new Set(filteredVisits.map(v => v.marka)).size;
   const ptpsFromVisits = filteredVisits.filter(v => v.status === 'Promise to Pay').length;
 
+  renderModuleDash('visits', () => {
+    const rows = ActivityLog.collectActivity(activeMarkaList, { from: todayIso, to: todayIso, doer: curDoer === 'all' ? '' : curDoer, ownerOf });
+    const k = ActivityLog.kindCounts(rows);
+    const t = ActivityLog.totals(rows);
+    return dashGrid([
+      { tone: 'green', icon: '🚶', label: 'Aaj visits', value: dashNum(k.visit), sub: 'field visits today' },
+      { tone: 'blue', icon: '📞', label: 'Aaj calls', value: dashNum(k.call), sub: 'phone calls today' },
+      { tone: 'teal', icon: '💬', label: 'Aaj WhatsApp', value: dashNum(k.whatsapp), sub: 'WhatsApp follow-ups' },
+      { tone: 'purple', icon: '🤝', label: 'Aaj ke promise', value: dashNum(t.ptps), sub: money(t.expected) },
+      { tone: 'amber', icon: '💰', label: 'Aaj aaya payment', value: money(t.collected), sub: `${dashNum(t.payments)} payments` },
+      { tone: 'red', icon: '📋', label: 'Aaj kul kaam', value: dashNum(k.all), sub: 'all entries today' }
+    ]);
+  });
+
   const metricsEl = document.getElementById('visitMetrics');
   if (metricsEl) {
     metricsEl.innerHTML = [
@@ -4167,7 +4397,10 @@ function visitsView() {
           </td>
           <td><span class="status ${badgeClass}">${escapeHtml(v.status || 'Visited')}</span></td>
           <td>
+            <div class="row-actions-inline">
             <button onclick="openFollowup('${v.markaId}')" class="row-action" style="background:#087454; color:#fff; font-weight:700;">+ Next Action</button>
+            ${partyMoreButton(v.markaId)}
+            </div>
           </td>
         </tr>
       `;
@@ -4207,7 +4440,10 @@ function visitsView() {
           <td style="text-align:center; font-weight:700;">${ptp.length}</td>
           <td class="money"><b>${money(totalOutstanding(m))}</b></td>
           <td>
+            <div class="row-actions-inline">
             <button onclick="openFollowup('${m.id}')" class="row-action" style="background:#edf7f2; color:#087454; border:1px solid #c0e7d5; font-weight:700;">+ Visit / Call</button>
+            ${partyMoreButton(m.id)}
+            </div>
           </td>
         </tr>
       `;
