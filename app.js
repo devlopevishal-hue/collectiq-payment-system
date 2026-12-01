@@ -2612,60 +2612,49 @@ function fmsView() {
   }
 
   tbody.innerHTML = pageTasks.length ? pageTasks.map(t => {
-    let statusBadge = '';
+    let statusBadge;
     if (t.isDone) {
-      if (t.score === 1.0) {
-        statusBadge = `<span class="status closed" style="font-weight:700;">ON-TIME (1.0 ✓)</span>`;
-      } else {
-        statusBadge = `<span class="status active" style="background:#fdf2e9; color:#b45309; border:1px solid #fed7aa; font-weight:700;">DELAYED (0.5 ◐)</span>`;
-      }
+      statusBadge = t.score === 1.0
+        ? '<span class="fms-badge b-ontime">ON TIME</span>'
+        : '<span class="fms-badge b-delayed">DELAYED</span>';
+    } else if (t.status === 'Overdue') {
+      statusBadge = '<span class="fms-badge b-late">OVERDUE</span>';
     } else {
-      if (t.status === 'Overdue') {
-        statusBadge = `<span class="status overdue" style="font-weight:700;">OVERDUE (${t.delay}d)</span>`;
-      } else {
-        statusBadge = `<span class="status" style="background:#eaf0ee; color:#495d56; font-weight:600;">PENDING</span>`;
-      }
+      statusBadge = '<span class="fms-badge b-pending">PENDING</span>';
     }
+    // The person's name only when it adds something to the role ("Account Team" twice says nothing).
+    const who = String(t.responsibleName || '').trim();
+    const showWho = who && who.toLowerCase() !== String(t.role || '').trim().toLowerCase();
+    const scoreClass = t.score === 1.0 ? 's-full' : t.score === 0.5 ? 's-half' : 's-none';
 
     return `
-      <tr>
-        <td style="text-align:center;">
-          ${!t.isDone ? `
-            <input type="checkbox" class="fms-select-item" data-marka="${t.markaId}" data-code="${t.code}" onchange="updateFmsBulkButton()" style="cursor:pointer; width:15px; height:15px;">
-          ` : `
-            <span style="color:#087454; font-weight:bold; font-size:12px;">✓</span>
-          `}
+      <tr class="fms-row${t.isDone ? ' is-done' : ''}">
+        <td class="fms-check">
+          ${!t.isDone
+            ? `<input type="checkbox" class="fms-select-item" data-marka="${t.markaId}" data-code="${t.code}" onchange="updateFmsBulkButton()" aria-label="Select this task">`
+            : '<span class="fms-tick" title="Done">✓</span>'}
         </td>
-        <td>
+        <td class="fms-party">
           <span class="case-name">${escapeHtml(t.markaName)}</span>
           <span class="case-sub">${escapeHtml(t.masterName)}</span>
         </td>
-        <td>${fmt(t.dueDate)}</td>
-        <td class="money"><b>${money(t.totalBalance)}</b></td>
-        <td>
-          <div style="font-weight:700; color:#182e25;"><span style="background:#e8f4ef; padding:1px 5px; border-radius:3px; color:#087454; font-family:'DM Mono', monospace; font-size:11px; margin-right:4px;">${t.code}</span>${escapeHtml(t.name)}</div>
-          <small style="color:#788882; font-size:10px; display:block; margin-top:2px;">${escapeHtml(t.desc)}</small>
+        <td class="fms-nowrap">${fmt(t.dueDate)}</td>
+        <td class="money fms-nowrap"><b>${money(t.totalBalance)}</b></td>
+        <td class="fms-task" title="${escapeHtml(t.desc)}">
+          <span class="fms-code">${t.code}</span><span class="fms-task-name">${escapeHtml(t.name)}</span>
+          <small class="fms-desc">${escapeHtml(t.desc)}</small>
         </td>
-        <td>
-          <b style="color:#087454;">${escapeHtml(t.role)}</b>
-          <span class="case-sub" style="font-size:11px; color:#495d56;">${escapeHtml(t.responsibleName)}</span>
-        </td>
-        <td><b>${fmt(t.plannedDate)}</b><br><small style="color:#788882; font-size:10px;">Due + ${t.offset} days</small></td>
-        <td>${t.actualDate ? `<b>${fmt(t.actualDate)}</b><br><small style="color:#6d827a;">by ${escapeHtml(t.completedBy || 'Admin')}</small>` : '<span style="color:#9ab0a6;">—</span>'}</td>
-        <td style="text-align:center; font-family:'DM Mono', monospace; font-size:12px; ${t.delay > 0 ? 'color:#c44d48; font-weight:700;' : 'color:#6d827a;'}">
-          ${t.delay > 0 ? `+${t.delay}d` : '0d'}
-        </td>
-        <td style="text-align:center; font-family:'DM Mono', monospace; font-size:13px; font-weight:800; color:${t.score === 1.0 ? '#087454' : t.score === 0.5 ? '#b45309' : '#8fa099'};">
-          ${t.score > 0 ? t.score.toFixed(1) : '—'}
-        </td>
-        <td>${statusBadge}</td>
+        <td class="fms-who"><b>${escapeHtml(t.role)}</b>${showWho ? `<small>${escapeHtml(who)}</small>` : ''}</td>
+        <td class="fms-when"><b>${fmt(t.plannedDate)}</b><small>Due + ${t.offset}d</small></td>
+        <td class="fms-when">${t.actualDate ? `<b>${fmt(t.actualDate)}</b><small>by ${escapeHtml(t.completedBy || 'Admin')}</small>` : '<span class="fms-dash">—</span>'}</td>
+        <td class="fms-delay${t.delay > 0 ? ' is-late' : ''}">${t.delay > 0 ? `+${t.delay}d` : '0d'}</td>
+        <td class="fms-score ${scoreClass}">${t.score > 0 ? t.score.toFixed(1) : '—'}</td>
+        <td class="fms-nowrap">${statusBadge}</td>
         <td>
           <div class="row-actions-inline">
-          ${t.isDone ? `
-            <button onclick="openFmsModal('${t.markaId}', '${t.code}')" class="row-action" style="background:#edf7f2; color:#087454; border:1px solid #c0e7d5; font-size:11px;">👁️ View / Edit</button>
-          ` : `
-            <button onclick="openFmsModal('${t.markaId}', '${t.code}')" class="row-action" style="background:#087454; color:#fff; font-weight:700; font-size:11px;">Mark Done ✓</button>
-          `}
+          ${t.isDone
+            ? `<button onclick="openFmsModal('${t.markaId}', '${t.code}')" class="row-action fms-act-view" title="View or edit this done task">✎ View / Edit</button>`
+            : `<button onclick="openFmsModal('${t.markaId}', '${t.code}')" class="row-action fms-act-done" title="Mark this task done">✓ Done</button>`}
           ${partyMoreButton(t.markaId)}
           </div>
         </td>

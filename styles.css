@@ -2814,3 +2814,45 @@ body:has(#aiAssistant.active) .mobile-fab-container { display: none !important; 
 /* Overall boxes inside a page Dashboard (FMS) */
 .mdash-sub { margin: 14px 0 8px; font: 800 11px Manrope, system-ui, sans-serif; letter-spacing: .6px; text-transform: uppercase; color: #4b5b6b; }
 .mdash .metrics.mdash-overall { margin-bottom: 0; }
+
+/* ---- FMS task table: one tidy line per task (v6.45.0) ---- */
+.fms-table td { padding: 9px 6px; vertical-align: middle; font-size: 12px; }
+.fms-table th { padding-left: 6px; padding-right: 6px; }
+.fms-table tbody tr.fms-row:nth-child(even) td { background: #f8fbfa; }
+.fms-table tbody tr.fms-row:hover td { background: #eef7f3; }
+.fms-table .fms-nowrap { white-space: nowrap; }
+.fms-table .fms-check { text-align: center; width: 36px; }
+.fms-table .fms-check input { cursor: pointer; width: 15px; height: 15px; }
+.fms-table .fms-tick { display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; border-radius: 50%; background: #e3f4ec; color: #087454; font-weight: 800; font-size: 11px; }
+.fms-table .fms-party { min-width: 120px; }
+.fms-table .fms-party .case-name { font-weight: 800; }
+.fms-table .fms-task { min-width: 160px; max-width: 240px; }
+.fms-table .fms-code { display: inline-block; background: #e8f4ef; color: #087454; font: 700 10.5px 'DM Mono', ui-monospace, monospace; padding: 2px 6px; border-radius: 5px; margin-right: 6px; vertical-align: 1px; }
+.fms-table .fms-task-name { font-weight: 700; color: #182e25; }
+.fms-table .fms-who { min-width: 90px; max-width: 120px; }
+.fms-table .fms-who b { color: #087454; display: block; }
+.fms-table .fms-who small,
+.fms-table .fms-when small { display: block; color: #7c8b85; font-size: 10.5px; margin-top: 1px; }
+.fms-table .fms-when b { white-space: nowrap; }
+.fms-table .fms-dash { color: #9ab0a6; }
+.fms-table .fms-delay { text-align: center; font: 600 12px 'DM Mono', ui-monospace, monospace; color: #6d827a; white-space: nowrap; }
+.fms-table .fms-delay.is-late { color: #c44d48; font-weight: 800; }
+.fms-table .fms-score { text-align: center; font: 800 13px 'DM Mono', ui-monospace, monospace; }
+.fms-table .fms-score.s-full { color: #087454; }
+.fms-table .fms-score.s-half { color: #b45309; }
+.fms-table .fms-score.s-none { color: #a7b6b0; }
+.fms-badge { display: inline-flex; align-items: center; white-space: nowrap; padding: 4px 9px; border-radius: 999px; font: 800 10.5px Manrope, system-ui, sans-serif; letter-spacing: .3px; border: 1px solid transparent; }
+.fms-badge.b-ontime { background: #e3f4ec; color: #087454; border-color: #bfe3d2; }
+.fms-badge.b-delayed { background: #fdf2e9; color: #b45309; border-color: #fed7aa; }
+.fms-badge.b-late { background: #fdecec; color: #c44d48; border-color: #f5c6cb; }
+.fms-badge.b-pending { background: #eef2f1; color: #52635c; border-color: #dbe5e0; }
+.fms-table .row-action.fms-act-view { background: #edf7f2; color: #087454; border: 1px solid #c0e7d5; white-space: nowrap; }
+.fms-table .row-action.fms-act-done { background: #087454; color: #fff; font-weight: 800; white-space: nowrap; }
+@media (min-width: 769px) { .fms-table .row-more-btn .row-more-label { display: none; } }
+@media (min-width: 769px) {
+  .fms-table .fms-desc { display: none; }
+}
+@media (max-width: 768px) {
+  .fms-table .fms-desc { display: block; color: #788882; font-size: 11px; margin-top: 3px; }
+  .fms-table .fms-task { max-width: none; min-width: 0; }
+}
