@@ -2810,3 +2810,7 @@ body:has(#aiAssistant.active) .mobile-fab-container { display: none !important; 
 .hdr-more-item { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: transparent; padding: 8px 10px; border-radius: 9px; font: 700 13px Manrope, system-ui, sans-serif; color: #1f2a37; cursor: pointer; text-align: left; }
 .hdr-more-item:hover, .hdr-more-item:focus-visible { background: #f1f5f9; outline: none; }
 .hdr-more-item.danger { color: #c44d48; }
+
+/* Overall boxes inside a page Dashboard (FMS) */
+.mdash-sub { margin: 14px 0 8px; font: 800 11px Manrope, system-ui, sans-serif; letter-spacing: .6px; text-transform: uppercase; color: #4b5b6b; }
+.mdash .metrics.mdash-overall { margin-bottom: 0; }

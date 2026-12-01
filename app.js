@@ -2475,9 +2475,23 @@ function fmsView() {
   const curStep = (F.fmsStep || 'all').trim();
   const curStatus = (F.fmsStatus || 'all').trim();
 
+  // Search + "Filters" button; Role / Step / Status open on click (same as the other pages).
+  const fmsActive = [curRole, curStep, curStatus].filter(v => v !== 'all').length;
+  const fmsChips = [
+    curRole !== 'all' ? ['Role: ' + curRole, "F.fmsRole = 'all'"] : null,
+    curStep !== 'all' ? ['Step: ' + curStep, "F.fmsStep = 'all'"] : null,
+    curStatus !== 'all' ? ['Status: ' + ({ Pending: 'Pending & Overdue', DoneOnTime: 'Done On-Time', DoneDelayed: 'Done Delayed' }[curStatus] || curStatus), "F.fmsStatus = 'all'"] : null
+  ].filter(Boolean);
   redrawKeepingFocus(document.getElementById('fmsFilters'), `
-    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
-      <label style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;">Responsible Role:
+    <div class="filter-mobile-search-row">
+      <input type="text" class="filter-input search-input" placeholder="🔍 Search Party / Marka name..." value="${escapeHtml(F.marka || '')}" oninput="F.marka = this.value; PAGINATION.fms.page = 1; fmsView();">
+      <button type="button" class="filter-adv-toggle-btn ${fmsActive ? 'has-active' : ''}" onclick="toggleAdvFilters(this)">
+        ⚙ Filters <span class="filter-caret">▾</span> <span class="filter-count">${fmsActive || ''}</span>
+      </button>
+      <button id="fmsBulkBtn" onclick="openBulkFmsModal()" class="btn primary" style="padding:6px 14px; font-size:12px; font-weight:700; display:none; margin-left:auto;">✓ Mark Selected Done (0)</button>
+    </div>
+    <div class="filter-primary-row">
+      <label class="f-field"><span>Responsible role</span>
         <select class="filter-input" onchange="F.fmsRole = this.value; PAGINATION.fms.page = 1; fmsView();">
           <option value="all" ${curRole === 'all' ? 'selected' : ''}>All Roles</option>
           <option value="Account Team" ${curRole === 'Account Team' ? 'selected' : ''}>Account Team</option>
@@ -2485,7 +2499,7 @@ function fmsView() {
           <option value="Master" ${curRole === 'Master' ? 'selected' : ''}>Master</option>
         </select>
       </label>
-      <label style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;">Milestone Step:
+      <label class="f-field"><span>Milestone step</span>
         <select class="filter-input" onchange="F.fmsStep = this.value; PAGINATION.fms.page = 1; fmsView();">
           <option value="all" ${curStep === 'all' ? 'selected' : ''}>All Milestone Steps</option>
           <option value="FMS-1" ${curStep === 'FMS-1' ? 'selected' : ''}>FMS-1: Account Update (Due + 2d)</option>
@@ -2494,7 +2508,7 @@ function fmsView() {
           <option value="FMS-4" ${curStep === 'FMS-4' ? 'selected' : ''}>FMS-4: Sales HOD Escalation (Due + 15d)</option>
         </select>
       </label>
-      <label style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;">Status:
+      <label class="f-field"><span>Status</span>
         <select class="filter-input" onchange="F.fmsStatus = this.value; PAGINATION.fms.page = 1; fmsView();">
           <option value="all" ${curStatus === 'all' ? 'selected' : ''}>All Statuses</option>
           <option value="Pending" ${curStatus === 'Pending' ? 'selected' : ''}>Pending &amp; Overdue</option>
@@ -2502,11 +2516,8 @@ function fmsView() {
           <option value="DoneDelayed" ${curStatus === 'DoneDelayed' ? 'selected' : ''}>Done Delayed (0.5 pt)</option>
         </select>
       </label>
-      <label style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;">Search Marka:
-        <input type="text" class="filter-input" placeholder="e.g. ABT..." value="${escapeHtml(F.marka || '')}" oninput="F.marka = this.value; PAGINATION.fms.page = 1; fmsView();" style="width:120px;">
-      </label>
-      <button id="fmsBulkBtn" onclick="openBulkFmsModal()" class="btn primary" style="padding:6px 14px; font-size:12px; font-weight:700; display:none; margin-left:auto;">✓ Mark Selected Done (0)</button>
     </div>
+    <div class="filter-chips">${fmsChips.map(([label, reset]) => `<button type="button" class="filter-chip" onclick="${reset}; PAGINATION.fms.page = 1; fmsView();">${escapeHtml(label)} <b>✕</b></button>`).join('')}</div>
     <div id="fmsFilterNote" class="dash-filter-note" style="display:none;"></div>
   `);
   renderFilterNote('fmsFilterNote');
@@ -2548,21 +2559,12 @@ function fmsView() {
     });
   });
 
-  renderModuleDash('fms', () => {
-    const s = ModuleSummary.fmsSummary(allTasks, iso(today));
-    return dashGrid([
-      { tone: 'amber', icon: '📌', label: 'Tasks today', value: dashNum(s.today), sub: 'planned for today' },
-      { tone: 'red', icon: '⏰', label: 'Overdue tasks', value: dashNum(s.late), sub: 'planned date passed' },
-      { tone: 'blue', icon: '📅', label: 'Next 7 days', value: dashNum(s.next7), sub: 'tasks coming up' },
-      { tone: 'green', icon: '✅', label: 'Done today', value: dashNum(s.doneToday), sub: 'tasks marked done today' },
-      { tone: 'purple', icon: '⭐', label: 'On-time rate', value: `${s.onTime.pct}%`, sub: `${dashNum(s.onTime.onTime)} of ${dashNum(s.onTime.done)} done tasks` }
-    ]);
-  });
-
-  // Render Metrics
-  document.getElementById('fmsMetrics').innerHTML = [
+  // Overall boxes (all milestones on screen). The on-time share is out of the
+  // tasks already done; tasks not done yet are neither on time nor late.
+  const doneCount = onTimeCount + delayedCount;
+  const fmsOverall = [
     ['TOTAL FMS MILESTONES', totalTasksCount.toLocaleString('en-IN'), 'Filtered collection milestones'],
-    ['ON-TIME DONE (1.0 PT)', onTimeCount.toLocaleString('en-IN'), `${totalTasksCount ? Math.round((onTimeCount/totalTasksCount)*100) : 0}% on-time adherence`],
+    ['ON-TIME DONE (1.0 PT)', onTimeCount.toLocaleString('en-IN'), `${doneCount ? Math.round((onTimeCount / doneCount) * 100) : 0}% of done tasks were on time`],
     ['DELAYED DONE (0.5 PT)', delayedCount.toLocaleString('en-IN'), 'Completed past planned date'],
     ['PENDING / OVERDUE', pendingCount.toLocaleString('en-IN'), 'Immediate action required']
   ].map(x => `
@@ -2572,6 +2574,17 @@ function fmsView() {
       <small>${x[2]}</small>
     </div>
   `).join('');
+
+  renderModuleDash('fms', () => {
+    const s = ModuleSummary.fmsSummary(allTasks, iso(today));
+    return dashGrid([
+      { tone: 'amber', icon: '📌', label: 'Tasks today', value: dashNum(s.today), sub: 'planned for today' },
+      { tone: 'red', icon: '⏰', label: 'Overdue tasks', value: dashNum(s.late), sub: 'planned date passed' },
+      { tone: 'blue', icon: '📅', label: 'Next 7 days', value: dashNum(s.next7), sub: 'tasks coming up' },
+      { tone: 'green', icon: '✅', label: 'Done today', value: dashNum(s.doneToday), sub: 'tasks marked done today' },
+      { tone: 'purple', icon: '⭐', label: 'On-time rate', value: `${s.onTime.pct}%`, sub: `${dashNum(s.onTime.onTime)} of ${dashNum(s.onTime.done)} done tasks` }
+    ]) + `<div class="mdash-sub">Overall</div><div class="metrics mini mdash-overall">${fmsOverall}</div>`;
+  });
 
   // Sorting
   const { col, dir } = SORTS.fms || { col: 'plannedDate', dir: 'asc' };
