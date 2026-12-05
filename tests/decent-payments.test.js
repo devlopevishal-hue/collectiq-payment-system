@@ -8,6 +8,8 @@ const AS_OF = '2026-12-04T05:00:00.000Z'; // the Excel was made at 10:30 in the 
 const BEFORE = '2026-12-03T11:00:00+05:30';
 const AFTER = '2026-12-04T12:24:22+05:30';
 const money = n => '₹' + n;
+// A sync already ran on an earlier day, so receipts entered yesterday still come in.
+const SYNCED = [{ id: 'dv_0', source: 'decent', markaId: 'other', addedOn: '2026-12-01', date: '2026-12-01', amount: 1 }];
 const clone = x => JSON.parse(JSON.stringify(x));
 
 const bill = (id, no, date, balance, due) => ({ id, firstDate: date, balance, sourceAmount: balance, erpBalance: balance, billNos: [no], policyDate: due });
@@ -59,7 +61,7 @@ test('bills are settled as Decent says, not oldest first', () => {
 test('entered in Decent before the last Excel: recorded, but the balance is not cut again', () => {
   const m = party();
   const before = clone(m);
-  const [item] = plan([receipt({ enteredAt: BEFORE })], { markas: [m] });
+  const [item] = plan([receipt({ enteredAt: BEFORE })], { markas: [m], payments: SYNCED });
   assert.equal(item.status, 'record');
   const p = apply(item);
   assert.deepEqual(m.bills, before.bills);
@@ -188,9 +190,12 @@ test('reversed in CollectIQ: does not come back on its own', () => {
   assert.deepEqual(DP.toSave([item]), []);
 });
 
-test('older receipts are left out: from the day before the first sync', () => {
+test('older receipts are left out: only from the day of the first sync', () => {
   const old = receipt({ voucherId: '9', enteredAt: '2026-11-20T11:00:00+05:30' });
-  assert.deepEqual(plan([old, receipt()]).map(i => i.row.voucherId), ['900000000001']);
+  const yesterday = receipt({ voucherId: '8', enteredAt: '2026-12-03T23:30:00+05:30' });
+  const earlyToday = receipt({ voucherId: '7', enteredAt: '2026-12-04T00:05:00+05:30' });
+  assert.deepEqual(plan([old, yesterday, earlyToday, receipt()]).map(i => i.row.voucherId), ['7', '900000000001']);
+  assert.equal(DP.startFrom([], TODAY), new Date('2026-12-04T00:00:00').getTime());
   const first = { id: 'dv_5', source: 'decent', markaId: 'x', enteredAt: '2026-11-18T11:00:00+05:30', date: '2026-11-17', amount: 1 };
   assert.equal(plan([old, receipt()], { payments: [first] }).length, 2);
 });
@@ -246,7 +251,7 @@ test('bill amounts that add up to more than the receipt: a person decides', () =
 test('two parties of one name in Decent, one in CollectIQ: the master must match', () => {
   assert.equal(plan([receipt({ sameNames: 2 })])[0].status, 'ready');
   assert.equal(plan([receipt({ sameNames: 2, master: 'OTHER MASTER' })])[0].status, 'check');
-  assert.equal(plan([receipt({ sameNames: 2, master: 'OTHER MASTER', enteredAt: BEFORE })])[0].status, 'check', 'not even recorded');
+  assert.equal(plan([receipt({ sameNames: 2, master: 'OTHER MASTER', enteredAt: BEFORE })], { payments: SYNCED })[0].status, 'check', 'not even recorded');
   assert.equal(plan([receipt({ sameNames: 1, master: 'OTHER MASTER' })])[0].status, 'ready', 'the name is one party in Decent');
 });
 
@@ -258,8 +263,8 @@ test('a credit of a rupee used in the receipt does not stop it', () => {
 test('ticking a doubtful receipt that the last Excel already has only records it', () => {
   const hand = { id: 'h1', markaId: 'p1', date: '2026-12-02', amount: 53000, ref: '' };
   for (const [row, x, status] of [
-    [receipt({ enteredAt: BEFORE }), { payments: [hand] }, 'dup'],
-    [receipt({ enteredAt: BEFORE, sameNames: 2, master: 'OTHER' }), {}, 'check']
+    [receipt({ enteredAt: BEFORE }), { payments: [hand, ...SYNCED] }, 'dup'],
+    [receipt({ enteredAt: BEFORE, sameNames: 2, master: 'OTHER' }), { payments: SYNCED }, 'check']
   ]) {
     const m = party();
     const before = clone(m.bills);
@@ -272,8 +277,8 @@ test('ticking a doubtful receipt that the last Excel already has only records it
 
 test('a doubtful receipt left for later is still there in the next sync', () => {
   const m = party();
-  const doubtful = receipt({ voucherId: '1', amount: 100, approved: false, lines: [], enteredAt: '2026-12-03T10:00:00+05:30' });
-  m.erpAsOf = '2026-12-03T03:00:00.000Z';
+  const doubtful = receipt({ voucherId: '1', amount: 100, approved: false, lines: [], enteredAt: '2026-12-04T09:00:00+05:30' });
+  m.erpAsOf = '2026-12-04T03:00:00.000Z';
   const rows = [doubtful, receipt()];
   const items = plan(rows, { markas: [m] });
   assert.deepEqual(items.map(i => i.status), ['check', 'ready']);

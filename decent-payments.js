@@ -130,13 +130,12 @@
     return '';
   }
 
-  // Receipts entered before this are left alone: the day before the first sync.
+  // Receipts entered before this are left alone: the start of the day of the first
+  // sync (the owner's choice: nothing entered before the sync went live comes in).
   // It stays there, so a receipt left for later is shown again in the next sync.
   function startFrom(payments, today) {
     const days = (payments || []).filter(p => p && p.source === SOURCE).map(p => String(p.addedOn || p.enteredAt || '').slice(0, 10)).filter(d => /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(d));
-    const d = new Date([...days, today].sort()[0] + 'T00:00:00');
-    d.setDate(d.getDate() - 1);
-    return d.getTime();
+    return new Date([...days, today].sort()[0] + 'T00:00:00').getTime();
   }
 
   function plan(rows, { markas = [], payments = [], today = '', money = n => String(n), ticked = new Set() } = {}) {
