@@ -18,8 +18,8 @@
   <link rel="preconnect" href="https://oxriijxeiyfubyhbohim.supabase.co" crossorigin>
   <!-- Fonts load without holding up the first screen (system font shows until then). -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="styles.css?v=6.46.0">
-  <link rel="stylesheet" href="mobile-app.css?v=6.46.0">
+  <link rel="stylesheet" href="styles.css?v=6.47.0">
+  <link rel="stylesheet" href="mobile-app.css?v=6.47.0">
   <script>
     function toggleMobileMenu(e) {
       if (e) {
@@ -146,6 +146,7 @@
       </div>
       <div class="header-actions">
         <div class="header-primary-btns">
+          <button class="btn secondary decent-sync-btn" style="display:none;" onclick="openDecentSync()">⟳ Sync from Decent</button>
           <button class="btn primary" onclick="openPayment()">+ Record Payment</button>
           <button class="btn primary" onclick="openFollowup()">+ Update follow-up</button>
         </div>
@@ -642,6 +643,7 @@
           <button class="btn" style="background:#d85a54;color:#fff;border:none;" onclick="clearAllData()">🗑️ Clear All Current Data (Start Fresh)</button>
         </div>
       </div>
+      <div id="erpCheckPanel"></div>
     </section>
 
     <section id="userManagement" class="view">
@@ -754,7 +756,7 @@
         </label>
         <label>Expected amount (₹)<input id="expected" type="number" min="0"></label>
         <div id="promiseGroup"><label>Promise date<input id="promiseDate" type="date" onchange="enforcePtpDate()"></label></div>
-        <label>Next planned follow-up date<input id="nextDate" type="date" required></label>
+        <label>Next planned follow-up date<input id="nextDate" type="date" required oninput="this.dataset.picked='1'"></label>
       </div>
       <!-- Field Visit Details Group -->
       <div id="visitDetailsGroup" style="display:none;" class="conditional-field">
@@ -924,6 +926,20 @@
         <button class="btn primary">Post Payment</button>
       </div>
     </form>
+  </div>
+
+  <div class="modal-backdrop" id="decentSyncModal">
+    <div class="modal wide pay-upload-modal">
+      <button type="button" class="close" onclick="closeModal('decentSyncModal')">×</button>
+      <p class="eyebrow">PAYMENTS FROM DECENT</p>
+      <h2>Sync from Decent</h2>
+      <div id="dsBody"></div>
+      <div class="modal-footer pay-upload-footer">
+        <button type="button" class="btn secondary" onclick="closeModal('decentSyncModal')">Close</button>
+        <button type="button" id="dsAgainBtn" class="btn secondary" onclick="openDecentSync()" hidden>Sync again</button>
+        <button type="button" id="dsSaveBtn" class="btn primary" onclick="saveDecentSync()" disabled>Add payments</button>
+      </div>
+    </div>
   </div>
 
   <div class="modal-backdrop" id="paymentUploadModal">
@@ -1705,6 +1721,10 @@ service cloud.firestore {
         <span class="m-quick-icon pay"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 8h12M6 13l8.5 8M6 13h3a5 5 0 0 0 0-10"/></svg></span>
         <span><strong>Record payment</strong><small>Log money received from a party</small></span>
       </button>
+      <button type="button" class="m-quick decent-sync-btn" data-m-action="decent" style="display:none;">
+        <span class="m-quick-icon decent"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4L3 9.5"/><path d="M3 4v5.5h5.5"/><path d="M4 13a8 8 0 0 0 14.5 4l2.5-2.5"/><path d="M21 20v-5.5h-5.5"/></svg></span>
+        <span><strong>Sync from Decent</strong><small>Bring in new payment receipts</small></span>
+      </button>
       <button type="button" class="m-quick" data-m-action="upload">
         <span class="m-quick-icon upload"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span>
         <span><strong>Upload daily payments</strong><small>Bulk upload from the payment report Excel</small></span>
@@ -1744,30 +1764,33 @@ service cloud.firestore {
   <!-- SheetJS (Excel) is loaded after the app opens: see loadXlsx() in app.js. -->
   <!-- Firebase Compatibility Libraries for Real-time Cloud DB -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-  <script src="activity-log.js?v=6.46.0"></script>
-  <script src="party-check.js?v=6.46.0"></script>
-  <script src="list-filters.js?v=6.46.0"></script>
-  <script src="module-summary.js?v=6.46.0"></script>
-  <script src="save-guard.js?v=6.46.0"></script>
-  <script src="db-config.js?v=6.46.0"></script>
-  <script src="supabase-store.js?v=6.46.0"></script>
-  <script src="auth.js?v=6.46.0"></script>
-  <script src="party-sync.js?v=6.46.0"></script>
-  <script src="followup-actions.js?v=6.46.0"></script>
-  <script src="ticket-actions.js?v=6.46.0"></script>
-  <script src="payment-upload.js?v=6.46.0"></script>
-  <script src="payment-reverse.js?v=6.46.0"></script>
-  <script src="app.js?v=6.46.0"></script>
-  <script src="party-health.js?v=6.46.0"></script>
-  <script src="party-health-view.js?v=6.46.0"></script>
-  <script src="ai-tools.js?v=6.46.0"></script>
-  <script src="ai-chat.js?v=6.46.0"></script>
-  <script src="mobile-app.js?v=6.46.0"></script>
+  <script src="activity-log.js?v=6.47.0"></script>
+  <script src="party-check.js?v=6.47.0"></script>
+  <script src="list-filters.js?v=6.47.0"></script>
+  <script src="module-summary.js?v=6.47.0"></script>
+  <script src="save-guard.js?v=6.47.0"></script>
+  <script src="db-config.js?v=6.47.0"></script>
+  <script src="supabase-store.js?v=6.47.0"></script>
+  <script src="auth.js?v=6.47.0"></script>
+  <script src="party-sync.js?v=6.47.0"></script>
+  <script src="followup-actions.js?v=6.47.0"></script>
+  <script src="ticket-actions.js?v=6.47.0"></script>
+  <script src="outstanding-sync.js?v=6.47.0"></script>
+  <script src="decent-payments.js?v=6.47.0"></script>
+  <script src="payment-upload.js?v=6.47.0"></script>
+  <script src="payment-reverse.js?v=6.47.0"></script>
+  <script src="app.js?v=6.47.0"></script>
+  <script src="decent-view.js?v=6.47.0"></script>
+  <script src="party-health.js?v=6.47.0"></script>
+  <script src="party-health-view.js?v=6.47.0"></script>
+  <script src="ai-tools.js?v=6.47.0"></script>
+  <script src="ai-chat.js?v=6.47.0"></script>
+  <script src="mobile-app.js?v=6.47.0"></script>
   <!-- Progressive Web App Service Worker Registration -->
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function() {
-        navigator.serviceWorker.register('sw.js?v=6.46.0').then(function(reg) {
+        navigator.serviceWorker.register('sw.js?v=6.47.0').then(function(reg) {
           console.log('[PWA] Service Worker registered with scope:', reg.scope);
         }).catch(function(err) {
           console.warn('[PWA] Service Worker registration failed:', err);

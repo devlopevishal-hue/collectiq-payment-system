@@ -304,6 +304,7 @@ function checkAuth() {
     const isCrm = currentUser.role === 'crm';
     const isAccounts = currentUser.role === 'accounts';
     const isCrr = currentUser.role === 'crr';
+    if (typeof showDecentButtons === 'function') showDecentButtons();
 
     // FMS Pre-planned is only for PC / Admin
     document.querySelectorAll('.nav[data-view="fms"], .b-nav[data-view="fms"]').forEach(el => {
@@ -830,7 +831,7 @@ function isLocked(m) {
   return totalOutstanding(m) > 0 && oldest && days(oldest) > 19;
 }
 
-// Default next follow-up: 7 days before the oldest due date (at least `minDays` from today).
+// Default next follow-up: 5 days before the oldest due date (at least `minDays` from today).
 function autoNextDate(m, minDays) {
   // A party in Case / PPL gets no next date until its follow-up is resumed.
   if (m && m.casePpl) return '';
@@ -2042,7 +2043,7 @@ function renderScheduleDetail() {
   const n = v => Number(v || 0).toLocaleString('en-IN');
   const sum = (arr, f) => arr.reduce((s, x) => s + (Number(f(x)) || 0), 0);
   const partyBtn = m => `<button type="button" class="dd-party" data-id="${escapeHtml(String(m.id || ''))}" onclick="openHistory(this.dataset.id)" title="Open history">${escapeHtml(partyLabel(m) || '—')}</button>`;
-  const by = h => escapeHtml(h.followper || (h.paymentId ? 'Daily payment upload' : '—'));
+  const by = h => escapeHtml(h.followper || (h.via || (h.paymentId ? 'Daily payment upload' : '—')));
   const when = h => { const s = String(h.date || ''); return s.length > 10 ? escapeHtml(s.slice(11, 16)) : ''; };
   const remark = h => `<td class="dd-remark">${escapeHtml(h.remark || '')}</td>`;
 
@@ -2061,8 +2062,9 @@ function renderScheduleDetail() {
       head = '<th>Party</th><th>Taken by</th><th>Mode</th><th>Pay by</th><th class="num">Amount</th><th>Remark</th>';
       rows = list.map(x => { const h = x.entry; return `<tr><td>${partyBtn(x.row.m)}</td><td>${by(h)}</td><td>${escapeHtml(h.mode || '—')}</td><td>${h.promise ? fmt(h.promise) : '—'}</td><td class="num">${Number(h.expected) > 0 ? money(h.expected) : '<span class="dd-muted">not entered</span>'}</td>${remark(h)}</tr>`; }).join('');
     } else if (SCHED_DETAIL.kind === 'payments') {
-      const uploaded = list.filter(x => !x.entry.followper && x.entry.paymentId).length;
-      total = `${n(list.length)} payment entries · ${money(sum(list, x => x.entry.amount))}${uploaded ? ` · ${n(uploaded)} from Daily payment upload` : ''}`;
+      const uploaded = list.filter(x => !x.entry.followper && !x.entry.via && x.entry.paymentId).length;
+      const fromDecent = list.filter(x => x.entry.via === 'Decent sync').length;
+      total = `${n(list.length)} payment entries · ${money(sum(list, x => x.entry.amount))}${uploaded ? ` · ${n(uploaded)} from Daily payment upload` : ''}${fromDecent ? ` · ${n(fromDecent)} from Decent sync` : ''}`;
       head = '<th>Party</th><th>Recorded by</th><th>Status</th><th>Cheque / UTR</th><th class="num">Amount</th><th>Remark</th>';
       rows = list.map(x => { const h = x.entry; return `<tr><td>${partyBtn(x.row.m)}</td><td>${by(h)}</td><td>${escapeHtml(h.status || '—')}</td><td>${escapeHtml(h.ref || '—')}</td><td class="num">${money(h.amount || 0)}</td>${remark(h)}</tr>`; }).join('');
     } else {
@@ -2174,6 +2176,7 @@ function schedule() {
             <div>
               <span class="case-name">${partyNameHtml(m)}</span>
               <span onclick="openBillDetails('${m.id}')" class="bills-pill" title="Click to view all ${(m.bills||[]).length} bills">📄 ${(m.bills||[]).length} Bills ▾</span>
+              ${erpTags(m)}
             </div>
             <div class="m-card-badge-mobile">${badge}</div>
           </div>
@@ -4872,6 +4875,8 @@ function openFollowup(markaId) {
   const nextEl = document.getElementById('nextDate');
   nextEl.value = FollowupActions.defaultNextDate(iso(today));
   nextEl.min = addDaysToIso(iso(today), 1);
+  delete nextEl.dataset.picked;
+  delete nextEl.dataset.fromPayment;
   
   document.getElementById('remark').value = '';
   document.getElementById('claimNumber').value = '';
@@ -5126,6 +5131,8 @@ function updateFollowPayAllocations(source = 'amount') {
     });
   }
 
+  planNextAfterPayment(m);
+
   let allocatedSum = 0;
   let checkedCount = 0;
   document.querySelectorAll('.follow-pay-check:checked').forEach(chk => {
@@ -5153,6 +5160,30 @@ function updateFollowPayAllocations(source = 'amount') {
       summaryEl.style.color = '#c44d48';
     }
   }
+}
+
+// The bills ticked in the follow-up form's payment section, with their amounts.
+function followPayAllocations() {
+  return Array.from(document.querySelectorAll('.follow-pay-check:checked')).map(chk => {
+    const inp = document.querySelector(`.follow-pay-amt[data-bill-id="${chk.dataset.billId}"]`);
+    return { billId: chk.dataset.billId, amount: inp ? (+inp.value || 0) : 0 };
+  });
+}
+
+// "Payment Received": the next follow-up date follows the bills this payment
+// leaves open (no date when all dues are paid). A date the user picked stays.
+function planNextAfterPayment(m) {
+  const nd = document.getElementById('nextDate');
+  if (!nd || !document.getElementById('actionStatus').value.includes('Payment Received')) return;
+  const next = FollowupActions.nextAfterPayment(m.bills, {
+    allocations: followPayAllocations(),
+    payAmount: +(document.getElementById('followPayAmount')?.value || 0),
+    today: iso(today)
+  });
+  nd.required = !!next;
+  if (nd.dataset.picked) return;
+  nd.value = next;
+  nd.dataset.fromPayment = '1';
 }
 
 function previewReceiptImage(input, previewContainerId) {
@@ -5304,7 +5335,7 @@ function renderHistoryTimeline(m) {
       <div>
         <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px;">
           <div style="display:flex;align-items:center;gap:6px;">
-            <b>${escapeHtml(h.status || h.type)} · ${escapeHtml(h.followper || ownerOf(m))}</b>
+            <b>${escapeHtml(h.status || h.type)} · ${escapeHtml(h.followper || h.via || ownerOf(m))}</b>
             ${isResolved ? '<span class="status closed" style="font-size:10px; padding:1px 6px;">RESOLVED ✓</span>' : ''}
           </div>
           <span style="font:600 11px 'DM Mono', monospace;color:#087454;">Actual: ${fmt(h.date)}</span>
@@ -5340,6 +5371,11 @@ function toggleConditionalFields() {
     nextInput.required = !isCase;
     const nextLabel = nextInput.closest('label');
     if (nextLabel) nextLabel.style.display = isCase ? 'none' : '';
+    // Not a payment after all: drop the date that was planned from it.
+    if (!isPayment && nextInput.dataset.fromPayment) {
+      delete nextInput.dataset.fromPayment;
+      if (!nextInput.dataset.picked) nextInput.value = FollowupActions.defaultNextDate(iso(today));
+    }
   }
 
   const modeVal = document.getElementById('contactMode') ? document.getElementById('contactMode').value : '';
@@ -5439,6 +5475,7 @@ async function savePartyWithPayment(m, payment) {
     save(true);
     renderAll();
   }
+  if (payment && payment.source === DecentPayments.SOURCE) return false; // the sync window lists these
   toast(`❌ Payment for ${m.marka} was NOT saved in the live database. Please check the internet and enter it again.`, 12000);
   return false;
 }
@@ -5562,13 +5599,9 @@ async function saveFollowup(e) {
   };
 
   if (isPayment) {
-    const allocations = [];
-    document.querySelectorAll('.follow-pay-check:checked').forEach(chk => {
-      const inp = document.querySelector(`.follow-pay-amt[data-bill-id="${chk.dataset.billId}"]`);
-      allocations.push({ billId: chk.dataset.billId, amount: inp ? (+inp.value || 0) : 0 });
-    });
+    const allocations = followPayAllocations();
     const r = FollowupActions.applyPaymentFollowup(m, payments, {
-      date: followDate, followper, contactPerson, contactMode, remark, expected, promiseDate, nextDate,
+      today: iso(today), date: followDate, followper, contactPerson, contactMode, remark, expected, promiseDate, nextDate,
       payRef: document.getElementById('followPayRef')?.value || '',
       payMode: document.getElementById('followPayMode')?.value || 'cheque',
       payType: document.getElementById('followPayType')?.value || 'Part Payment',
@@ -5577,7 +5610,6 @@ async function saveFollowup(e) {
       receiptImage: document.getElementById('followPayReceiptPreview')?.dataset?.base64 || '',
       ownerFallback: ownerOf(m),
       paymentFollowperFallback: (currentUser ? currentUser.followperName : '') || ownerOf(m),
-      defaultNext: autoNextDate(m, 2),
       newId: uid, money, now: Date.now(), visit
     });
     if (r.error) return toast(r.error);
@@ -7399,7 +7431,7 @@ function importFile(e) {
         return parseAsTextFallback();
       }
 
-      processImportedRows(grid, f.name);
+      processImportedRows(grid, f.name, f.lastModified);
     } catch (err) {
       console.warn('XLSX engine notice:', err);
       parseAsTextFallback();
@@ -7413,7 +7445,7 @@ function importFile(e) {
         const text = reader.result;
         const grid = parseUniversalCsv(text);
         if (!grid || !grid.length) return toast('Empty file or unreadable format.');
-        processImportedRows(grid, f.name);
+        processImportedRows(grid, f.name, f.lastModified);
       } catch (err) {
         console.error('Fallback CSV parsing error:', err);
         toast('Failed to parse file: ' + err.message);
@@ -7440,7 +7472,7 @@ const importCSV = importFile;
 window.importFile = importFile;
 window.importCSV = importCSV;
 
-function processImportedRows(rawInput, fileName = 'Imported File') {
+function processImportedRows(rawInput, fileName = 'Imported File', fileTime = 0) {
   if (!rawInput || !rawInput.length) {
     return toast('The uploaded file is empty.');
   }
@@ -7626,7 +7658,14 @@ function processImportedRows(rawInput, fileName = 'Imported File') {
   let addedBills = 0;
   let updatedBills = 0;
   let clearedBills = 0;
+  let heldParties = 0;
+  let heldAmount = 0;
+  let lateParties = 0;
   const seenIds = new Set(); // parties this file listed
+  const partyPayments = paymentsByParty();
+  // Kept on each party: "Sync from Decent" must not take a payment off again
+  // that this report already has.
+  const asOf = OutstandingSync.reportTime(fileTime);
 
   markaMap.forEach((data, cleanMarkaKey) => {
     const targetMarkaName = data.marka;
@@ -7638,52 +7677,21 @@ function processImportedRows(rawInput, fileName = 'Imported File') {
     }
     if (m) {
       seenIds.add(String(m.id));
-      const matchedBillIds = new Set();
-      data.bills.forEach((newBill) => {
-        const existingBill = (m.bills || []).find(b => 
-          (newBill.billNos.length > 0 && (b.billNos || []).some(no => newBill.billNos.includes(no))) ||
-          (b.firstDate === newBill.firstDate && Math.abs((b.sourceAmount || b.balance) - newBill.sourceAmount) < 0.01)
-        );
-        if (existingBill) {
-          existingBill.balance = newBill.balance;
-          existingBill.sourceAmount = newBill.sourceAmount || existingBill.sourceAmount;
-          if (newBill.policyDate) existingBill.policyDate = newBill.policyDate;
-          if (newBill.policyName) existingBill.policyName = newBill.policyName;
-          if (newBill.billNos && newBill.billNos.length > 0) {
-            if (!existingBill.billNos) existingBill.billNos = [];
-            newBill.billNos.forEach(no => {
-              if (!existingBill.billNos.includes(no)) existingBill.billNos.push(no);
-            });
-          }
-          matchedBillIds.add(existingBill.id);
-          updatedBills++;
-        } else {
-          const newId = Date.now() + updated + addedBills++;
-          m.bills.push({
-            id: newId,
-            firstDate: newBill.firstDate,
-            balance: newBill.balance,
-            sourceAmount: newBill.sourceAmount,
-            billCount: newBill.billCount || 1,
-            billNos: newBill.billNos || [],
-            policyDate: newBill.policyDate,
-            policyName: newBill.policyName
-          });
-          matchedBillIds.add(newId);
-        }
+      // Payments recorded here that the ERP does not have yet are kept.
+      const r = OutstandingSync.applyReport(m, data.bills, {
+        mode: syncMode,
+        payments: partyPayments.get(m) || [],
+        today: iso(new Date()),
+        asOf,
+        makeId: () => Date.now() + updated + addedBills++
       });
-
-      // If in Sync mode: any bill in m.bills that was previously unpaid but not in the new report was settled in ERP
-      const erpCleared = [];
-      if (syncMode === 'sync') {
-        (m.bills || []).forEach(b => {
-          if (!matchedBillIds.has(b.id) && b.balance > 0) {
-            erpCleared.push({ amount: b.balance, billNos: b.billNos || [] });
-            b.balance = 0; // Mark settled/cleared
-            clearedBills++;
-          }
-        });
-      }
+      updatedBills += r.updated;
+      clearedBills += r.cleared.length;
+      const erpCleared = r.cleared;
+      if (r.held) { heldParties++; heldAmount += r.held; }
+      if (r.late) lateParties++;
+      // A part file leaves the other bills at an older date: then it is not known.
+      if (syncMode === 'sync') m.erpAsOf = asOf; else delete m.erpAsOf;
 
       m.master = data.master || m.master;
       if (data.markaCode) m.markaCode = data.markaCode;
@@ -7705,16 +7713,7 @@ function processImportedRows(rawInput, fileName = 'Imported File') {
         data.markaCode && PartyCheck.normKey(x.markaCode || x.marka) === PartyCheck.normKey(data.markaCode));
       const bills = [];
       data.bills.forEach((b) => {
-        bills.push({
-          id: Date.now() + updated + bills.length,
-          firstDate: b.firstDate,
-          balance: b.balance,
-          sourceAmount: b.sourceAmount,
-          billCount: b.billCount || 1,
-          billNos: b.billNos || [],
-          policyDate: b.policyDate,
-          policyName: b.policyName
-        });
+        bills.push(OutstandingSync.newBill(b, Date.now() + updated + bills.length));
       });
       markas.push({
         id: uid(),
@@ -7730,6 +7729,7 @@ function processImportedRows(rawInput, fileName = 'Imported File') {
         expected: 0,
         history: [],
         bills: bills,
+        erpAsOf: asOf,
         escalations: []
       });
       const added = markas[markas.length - 1];
@@ -7739,54 +7739,129 @@ function processImportedRows(rawInput, fileName = 'Imported File') {
     updated++;
   });
 
+  // Parties that still owe here but were not in the file: marked, so the list
+  // stays on the Sync outstanding page until somebody has checked them.
+  const missingMark = syncMode === 'sync' ? OutstandingSync.markMissing(markas, seenIds, { today: iso(new Date()), file: fileName }) : null;
+
   save();
   saveAllMarkasCloud(markas);
   closeModal('importModal');
   renderAll();
   switchView('schedule');
 
-  toast(`✓ Successfully imported ${updated} Markas (${totalBillsCount} bills processed) from ${fileName}!`);
+  toast(`✓ Successfully imported ${updated} Markas (${totalBillsCount} bills processed) from ${fileName}!` +
+    (heldParties ? ` ${money(heldAmount)} paid by ${heldParties} ${heldParties === 1 ? 'party' : 'parties'} is not in the ERP yet and was kept as paid.` : '') +
+    (lateParties ? ` ${lateParties} ${lateParties === 1 ? 'party has' : 'parties have'} older payments missing in the ERP; see Sync outstanding.` : ''), heldParties || lateParties ? 12000 : undefined);
 
   // Parties that still owe in the app but were not in this file: shown for a
   // person to check and clear (never cleared on their own).
-  if (syncMode === 'sync') {
+  if (missingMark) {
     const missing = PartyCheck.missingFromReport(markas, seenIds);
-    if (missing.parties.length) openErpMissingReview(missing.parties, fileName, seenIds.size);
+    if (missing.parties.length) openErpMissingReview(missing.parties, fileName, seenIds.size, missingMark.partial);
   }
 }
 
 // ---- Parties an ERP outstanding file did not list ----
 let erpMissingList = [];
-function openErpMissingReview(parties, fileName, seenCount) {
+function openErpMissingReview(parties, fileName, seenCount, partial, reopened = false) {
   erpMissingList = parties;
   const total = parties.reduce((s, p) => s + p.amount, 0);
   const share = seenCount + parties.length ? Math.round((seenCount / (seenCount + parties.length)) * 100) : 0;
-  const partial = share < 60;
+  const tick = !partial && !reopened;
   const box = document.getElementById('erpMissingBody');
   if (!box) return;
   const rows = parties.map((p, i) => {
     const d = p.oldestDue ? days(p.oldestDue) : 0;
     return `<tr>
-      <td><input type="checkbox" class="erp-missing-pick" data-i="${i}" ${p.casePpl ? '' : 'checked'} aria-label="Clear ${escapeHtml(p.marka)}"></td>
+      <td><input type="checkbox" class="erp-missing-pick" data-i="${i}" ${tick && !p.casePpl ? 'checked' : ''} aria-label="Clear ${escapeHtml(p.marka)}"></td>
       <td><b>${escapeHtml(p.markaCode || '')}</b> ${escapeHtml(p.marka || '')}${p.casePpl ? ' <small style="color:#a86915;">(Case / PPL)</small>' : ''}<br><small style="color:#6d827a;">${escapeHtml(p.master || '')}</small></td>
       <td style="text-align:right;">${money(p.amount)}<br><small style="color:#6d827a;">${p.bills} bill${p.bills === 1 ? '' : 's'}</small></td>
       <td>${fmt(p.oldestDue)}<br><small style="color:#6d827a;">${d > 0 ? d + ' days' : ''}</small></td>
     </tr>`;
   }).join('');
   box.innerHTML = `
-    <p class="modal-copy"><b>${parties.length}</b> parties still owe <b>${money(total)}</b> in CollectIQ but are <b>not in "${escapeHtml(fileName)}"</b>.
+    <p class="modal-copy"><b>${parties.length}</b> parties still owe <b>${money(total)}</b> in CollectIQ but are <b>not in ${reopened ? 'the last ERP outstanding report' : `"${escapeHtml(fileName)}"`}</b>.
       A full ERP outstanding report leaves a party out only when it owes nothing, so these were most likely paid in full in the ERP.</p>
     ${partial ? `<p class="modal-copy" style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:8px 10px;border-radius:6px;">⚠️ This file listed only ${seenCount} of ${seenCount + parties.length} parties with dues (${share}%). It may be a part report (one master only). Clear only parties you have checked in the ERP.</p>` : ''}
     <p class="modal-copy">Tick the parties whose dues are ₹0 in the ERP. Their bills are marked cleared and a "Bills Cleared in ERP" line goes in their history. Untick anything you are not sure about; nothing is cleared until you press the button.</p>
     <div style="display:flex;gap:8px;align-items:center;margin:6px 0;">
-      <label style="font-size:13px;display:inline-flex;gap:6px;align-items:center;margin:0;"><input type="checkbox" style="width:auto;margin:0;" id="erpMissingAll" onchange="toggleErpMissingAll(this.checked)" ${partial ? '' : 'checked'}> Select all</label>
+      <label style="font-size:13px;display:inline-flex;gap:6px;align-items:center;margin:0;"><input type="checkbox" style="width:auto;margin:0;" id="erpMissingAll" onchange="toggleErpMissingAll(this.checked)" ${tick ? 'checked' : ''}> Select all</label>
     </div>
     <div style="max-height:46vh;overflow:auto;border:1px solid #dfe7e3;border-radius:8px;">
       <table style="width:100%;font-size:13px;"><thead><tr><th></th><th>Party / Master</th><th style="text-align:right;">Unpaid</th><th>Oldest due</th></tr></thead><tbody>${rows}</tbody></table>
     </div>`;
-  if (partial) box.querySelectorAll('.erp-missing-pick').forEach(c => { c.checked = false; });
   openModal('erpMissingModal');
 }
+
+// The same list again, from the marks the last full sync left on the parties.
+function erpMissingParties() {
+  return PartyCheck.missingFromReport(markas.filter(m => m && m.erpMissing), []).parties;
+}
+function reopenErpMissingReview() {
+  const parties = erpMissingParties();
+  if (!parties.length) return toast('No parties are waiting for this check.');
+  openErpMissingReview(parties, '', 0, false, true);
+}
+window.reopenErpMissingReview = reopenErpMissingReview;
+
+// Payment records by party. Payments that came from the ERP's own report are
+// left out: the ERP always has them.
+function paymentsByParty() {
+  const byId = new Map();
+  markas.forEach(m => { if (m) byId.set(String(m.id), byId.has(String(m.id)) ? null : m); });
+  const map = new Map();
+  (payments || []).forEach(p => {
+    if (!p || p.source === 'bulk-upload') return;
+    const m = byId.get(String(p.markaId)) || PartyCheck.partyOfPayment(p, markas);
+    if (!m) return;
+    if (!map.has(m)) map.set(m, []);
+    map.get(m).push(p);
+  });
+  return map;
+}
+
+// Sync outstanding page: what differs between CollectIQ and the ERP after the
+// last sync. Display only.
+function erpCheckView() {
+  const box = document.getElementById('erpCheckPanel');
+  if (!box) return;
+  const byParty = paymentsByParty();
+  const t = iso(new Date());
+  const rows = [];
+  markas.forEach(m => {
+    if (!m) return;
+    if (m.erpLate) rows.push({ m, late: true, amount: Number(m.erpLate.amount) || 0, date: m.erpLate.since });
+    const open = OutstandingSync.unposted(m, byParty.get(m) || [], t);
+    if (open) rows.push({ m, late: false, amount: open.amount, date: open.date });
+  });
+  rows.sort((a, b) => (b.late - a.late) || String(a.date).localeCompare(String(b.date)));
+  const sum = list => list.reduce((s, x) => s + x.amount, 0);
+  const missing = erpMissingParties();
+  const count = n => `${n.toLocaleString('en-IN')} ${n === 1 ? 'party' : 'parties'}`;
+  box.innerHTML = `
+    <div class="panel erp-check">
+      <div class="panel-head"><h2>Not in the last ERP report</h2><span class="erp-check-sum">${count(missing.length)} · ${money(sum(missing))}</span></div>
+      <p>These parties owe in CollectIQ but were not in the last full outstanding report, so they have most likely paid in the ERP. They stay here until they are checked.</p>
+      ${missing.length ? '<button type="button" class="btn" onclick="reopenErpMissingReview()">Review and clear</button>' : '<p class="erp-check-ok">Nothing to check.</p>'}
+    </div>
+    <div class="panel erp-check">
+      <div class="panel-head"><h2>Paid in CollectIQ, not in the ERP yet</h2><span class="erp-check-sum">${count(new Set(rows.map(r => r.m)).size)} · ${money(sum(rows))}</span></div>
+      <p>The accounts team should enter these payments in the ERP. A payment is kept as paid for ${OutstandingSync.HOLD_DAYS} days; after that the ERP balance is used and the party is due again.</p>
+      ${rows.length ? `<div class="erp-check-list"><table class="dd-table"><thead><tr><th>Party</th><th>Master</th><th>Followper</th><th>Status</th><th class="num">Amount</th></tr></thead><tbody>${rows.map(r => `<tr>
+        <td data-label="Party"><button type="button" class="dd-party" data-id="${escapeHtml(String(r.m.id))}" onclick="openHistory(this.dataset.id)" title="Open history">${escapeHtml(partyLabel(r.m))}</button></td>
+        <td data-label="Master">${escapeHtml(r.m.master || '—')}</td>
+        <td data-label="Followper">${escapeHtml(ownerOf(r.m) || '—')}</td>
+        <td data-label="Status">${r.late ? `<span class="erp-tag late">Due again since ${fmt(r.date)}</span>` : `Paid ${fmt(r.date)}`}</td>
+        <td data-label="Amount" class="num">${money(r.amount)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="erp-check-ok">Nothing is waiting.</p>'}
+    </div>`;
+}
+
+// Small tags beside a party whose dues should be checked before calling.
+function erpTags(m) {
+  return (m.erpMissing ? '<span class="erp-tag" title="This party was not in the last ERP outstanding report. It may have paid; check before calling.">Not in ERP report – check</span>' : '') +
+    (m.erpLate ? `<span class="erp-tag late" title="A payment recorded in CollectIQ is not in the ERP, so it is shown as due again. Check with accounts before calling.">${money(m.erpLate.amount)} paid, not in ERP</span>` : '');
+}
+
 window.openErpMissingReview = openErpMissingReview;
 
 function toggleErpMissingAll(on) {
@@ -7808,8 +7883,10 @@ function clearErpMissingParties() {
     if (!m) return;
     const cleared = [];
     (m.bills || []).forEach(b => {
-      if (Number(b.balance) > 0) { cleared.push({ amount: Number(b.balance), billNos: b.billNos || [] }); b.balance = 0; }
+      if (Number(b.balance) > 0) { cleared.push({ amount: Number(b.balance), billNos: b.billNos || [] }); b.balance = 0; b.erpBalance = 0; }
     });
+    delete m.erpMissing;
+    delete m.erpLate;
     if (cleared.length) { FollowupActions.noteErpClear(m, { date: now, today: now, bills: cleared, money }); done++; }
   });
   save();
@@ -8742,6 +8819,7 @@ function switchView(id) {
   else if (id === 'gplock') locks();
   else if (id === 'casePpl') casePplView();
   else if (id === 'analysis') analysis();
+  else if (id === 'import') erpCheckView();
   else if (id === 'markas') markaView();
   else if (id === 'users' || id === 'userManagement') usersView();
   else if (id === 'aiAssistant' && typeof aiAssistantView === 'function') aiAssistantView();
@@ -8861,6 +8939,7 @@ function _executeRenderAll() {
   else if (cur === 'gplock') locks();
   else if (cur === 'casePpl') casePplView();
   else if (cur === 'analysis') analysis();
+  else if (cur === 'import') erpCheckView();
   else if (cur === 'markas') markaView();
   else if (cur === 'rokad') rokad();
   else if (cur === 'users' || cur === 'userManagement') usersView();
@@ -9269,7 +9348,12 @@ async function saveMarkaNow(m, payment) {
   const payRef = payment && payment.id ? firestoreDb.collection('collectiq_payments').doc(String(payment.id)) : null;
   const seen = cloudBase.get(id);
   const known = seen && PartyCheck.partyKey(seen.marka, seen.master) === PartyCheck.partyKey(m.marka, m.master);
+  // A payment read from Decent is saved only once, and only on the bills it was
+  // planned for; two admins may press the button at the same time.
+  const fromDecent = !!payRef && payment.source === DecentPayments.SOURCE;
+  const decentStop = why => Object.assign(new Error(why), { code: 'decent-stop' });
   try {
+    if (fromDecent && !known) throw decentStop(DecentPayments.saveProblem(null, null, false));
     if (!known) {
       // Not in the live database yet: saved whole, as before.
       if (payRef) await firestoreDb.batch().set(ref, m).set(payRef, payment).commit();
@@ -9292,6 +9376,10 @@ async function saveMarkaNow(m, payment) {
         let merged = null;
         await firestoreDb.runTransaction(async tx => {
           const snap = await tx.get(ref);
+          if (fromDecent) {
+            const problem = DecentPayments.saveProblem(seen, snap.exists ? snap.data() : null, (await tx.get(payRef)).exists);
+            if (problem) throw decentStop(problem);
+          }
           merged = snap.exists ? PartySync.applyPlan(snap.data(), plan) : PartySync.clone(m);
           tx.set(ref, merged);
           if (payRef) tx.set(payRef, payment);
@@ -9302,10 +9390,13 @@ async function saveMarkaNow(m, payment) {
     updateDbStatusBadge('firebase');
     return true;
   } catch (err) {
+    if (err && err.code === 'decent-stop') { decentStopped.set(String(payment.id), err.message); return false; }
     reportCloudSaveError(err, m.marka);
     return false;
   }
 }
+// Payments from Decent that were not saved, and why (shown by the sync window).
+const decentStopped = new Map();
 
 async function saveHelpTicketCloud(t) {
   if (!firestoreDb || !t || !t.id) return;

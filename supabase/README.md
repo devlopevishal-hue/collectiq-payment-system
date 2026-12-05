@@ -132,3 +132,21 @@ for 7 days. Until then, take **⬇ Backup all data** regularly.
 Doers see only their own parties on screen, but the database gives every
 logged-in staff member all parties (the owner of a party is partly worked out
 in the app from the master). Limiting this in the database too is a later step.
+
+## Sync from Decent (payment receipts from the office software)
+
+An admin presses **Sync from Decent**. The office PC then reads the last 30 days
+of receipts from Decent (read only) and the app shows what is new. Nothing is
+added until the admin presses **Add payments**. If nobody presses the button,
+nothing is read.
+
+1. **SQL Editor → New query**: paste `supabase/decent-sync.sql` and **Run**.
+2. **Edge Functions → Deploy a new function**: name `decent-sync`, paste
+   `supabase/functions/decent-sync/index.ts`, deploy. Leave "Verify JWT" on.
+3. On the office PC, run the office program with `-Setup`. It makes a key and
+   copies it. Save it under **Edge Functions → Secrets** as `DECENT_SYNC_KEY`.
+4. In `db-config.js`, set `decentSync: true` and deploy the app.
+5. Upload one full outstanding Excel, so the app knows which receipts the
+   balances already have.
+
+To shut the office PC out, change or delete `DECENT_SYNC_KEY`.

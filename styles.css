@@ -2892,3 +2892,44 @@ body:has(#aiAssistant.active) .mobile-fab-container { display: none !important; 
   .fms-table .fms-desc { display: block; color: #788882; font-size: 11px; margin-top: 3px; }
   .fms-table .fms-task { max-width: none; min-width: 0; }
 }
+
+/* Sync outstanding page: differences with the ERP after the last sync */
+.erp-check { margin-top: 16px; }
+.erp-check .panel-head { gap: 10px; flex-wrap: wrap; }
+.erp-check p { font-size: 13px; color: var(--muted); line-height: 1.6; margin: 0 0 12px; max-width: 760px; }
+.erp-check-sum { font-weight: 800; color: var(--ink); font-size: 14px; }
+.erp-check p.erp-check-ok { color: var(--green); font-weight: 700; margin: 0; }
+.erp-check-list { max-height: 52vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.erp-tag { display: inline-block; margin-top: 4px; padding: 2px 7px; border-radius: 4px; font-size: 10.5px; font-weight: 700; background: #fff3cd; color: #856404; border: 1px solid #f0dca0; }
+.erp-tag.late { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
+
+/* Sync from Decent */
+.ds-wait, .ds-done, .ds-error { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 34px 16px; margin-top: 12px; border-radius: 8px; text-align: center; font-size: 13px; }
+.ds-wait { color: #18332b; border: 1px solid #e3ebe7; }
+.ds-wait small, .ds-error small { color: #6d827a; font-size: 12px; }
+.ds-done { background: #edf7f2; border: 1px solid #c0e7d5; color: #18332b; }
+.ds-done b { font-size: 18px; color: #087454; }
+.ds-error { background: #fef2f2; border: 1px solid #fecaca; color: #7f1d1d; }
+.ds-error ul { margin: 4px 0; padding-left: 18px; text-align: left; }
+.ds-spin { width: 26px; height: 26px; border: 3px solid #d5e6de; border-top-color: #087454; border-radius: 50%; animation: ds-spin 1s linear infinite; }
+@keyframes ds-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ds-spin { animation-duration: 4s; } }
+.ds-section { margin-top: 14px; }
+.ds-section summary { cursor: pointer; font: 800 13px Manrope, system-ui, sans-serif; color: #18332b; padding: 4px 0; }
+.ds-section summary b { display: inline-block; min-width: 20px; padding: 1px 7px; margin-left: 4px; border-radius: 10px; background: #e7f2ed; color: #087454; font-size: 11px; text-align: center; }
+.ds-section > p { margin: 2px 0 8px; color: #5a7066; font-size: 12px; line-height: 1.5; }
+.ds-section .ds-list { margin-top: 0; max-height: 34vh; }
+.pay-upload-table.ds-table tr td { color: #5f6f69; }
+.pay-upload-table.ds-table tr.ds-on td { color: inherit; }
+.ds-table .ds-what { white-space: normal; min-width: 220px; }
+.ds-gone { margin: 0; padding: 8px 12px 8px 26px; border: 1px solid #e3ebe7; border-radius: 8px; font-size: 12px; line-height: 1.7; }
+#decentSyncModal [hidden] { display: none !important; }
+.ds-table .ds-what .pu-include { display: inline-flex !important; flex-direction: row !important; width: auto; margin: 6px 0 0; }
+.ds-table .ds-what .pu-include input { width: 16px !important; min-height: 0 !important; height: 16px !important; margin: 0; flex: none; }
+@media (max-width: 768px) {
+  .ds-section .ds-list { max-height: none; }
+  .modal .pay-upload-table.ds-table td { flex-wrap: wrap; }
+  .modal .pay-upload-table.ds-table td small { white-space: normal; text-align: right; }
+  .modal .pay-upload-table.ds-table td.ds-what { flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
+  .modal .pay-upload-table.ds-table td.ds-what::before { align-self: flex-start; }
+}

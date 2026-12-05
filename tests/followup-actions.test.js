@@ -196,6 +196,52 @@ test('applyPaymentFollowup: "Full Payment" that leaves dues open keeps the party
   assert.equal(r2.entry.next, '2026-10-05');
 });
 
+// A party with one bill already due and one due on 16-Dec (asked by the owner 2026-12-04).
+function dueParty() {
+  return {
+    id: 'p', marka: 'PVO', master: 'M', owner: 'Manish', history: [], nextDate: '2026-12-04',
+    bills: [
+      { id: 1, firstDate: '2026-09-10', policyDate: '2026-12-01', balance: 50000 },
+      { id: 2, firstDate: '2026-10-05', policyDate: '2026-12-16', balance: 90000 },
+      { id: 3, firstDate: '2026-11-05', policyDate: '2027-01-16', balance: 70000 }
+    ]
+  };
+}
+const paidOn4Dec = extra => pay({ date: '2026-12-04', today: '2026-12-04', defaultNext: undefined, payAmount: 50000, ...extra });
+
+test('applyPaymentFollowup: nothing due any more plans 5 days before the next bill falls due', () => {
+  const m = dueParty();
+  const r = FA.applyPaymentFollowup(m, [], paidOn4Dec());
+  assert.equal(r.entry.next, '2026-12-11');
+  assert.equal(m.nextDate, '2026-12-11');
+  assert.equal(r.payload.nextDate, '2026-12-11');
+});
+
+test('applyPaymentFollowup: dues still open plan 2 days ahead; a date the staff picked is kept; all paid has no date', () => {
+  const open = dueParty();
+  FA.applyPaymentFollowup(open, [], paidOn4Dec({ payAmount: 20000 }));
+  assert.equal(open.nextDate, '2026-12-06');
+  const picked = dueParty();
+  FA.applyPaymentFollowup(picked, [], paidOn4Dec({ nextDate: '2026-12-09' }));
+  assert.equal(picked.nextDate, '2026-12-09');
+  const paid = dueParty();
+  FA.applyPaymentFollowup(paid, [], paidOn4Dec({ payAmount: 210000 }));
+  assert.equal(paid.nextDate, '');
+});
+
+test('nextAfterPayment: the date the form shows is the date that gets saved', () => {
+  const bills = dueParty().bills;
+  const before = clone(bills);
+  const next = (allocations, payAmount, today = '2026-12-04') => FA.nextAfterPayment(bills, { allocations, payAmount, today });
+  assert.equal(next([{ billId: '1', amount: 50000 }], 50000), '2026-12-11');
+  assert.equal(next([{ billId: 1, amount: 50000 }, { billId: 2, amount: 90000 }], 140000), '2027-01-11');
+  assert.equal(next([{ billId: 1, amount: 20000 }], 20000), '2026-12-06', 'part of the due bill is still open');
+  assert.equal(next([{ billId: 2, amount: 50000 }], 50000), '2026-12-06', 'paid against a later bill: the due one is still open');
+  assert.equal(next([{ billId: 1, amount: 50000 }], 50000, '2026-12-13'), '2026-12-15', 'due in 3 days: 2 days ahead');
+  assert.equal(next([{ billId: 1, amount: 50000 }], 210000), '', 'rest is advance: nothing left to collect');
+  assert.deepEqual(bills, before, 'only a preview: no balance changes');
+});
+
 test('applyPaymentFollowup: given allocations (form) are used and capped at the bill balance', () => {
   const m = billedParty();
   const r = FA.applyPaymentFollowup(m, [], pay({ payAmount: 25000, allocations: [{ billId: 2, amount: 25000 }] }));
@@ -250,9 +296,9 @@ test('applyComplaintFollowup: needs a claim number or a remark', () => {
   assert.deepEqual(m, before);
 });
 
-test('autoNextDate plans the follow-up 7 days before the due date', () => {
-  assert.equal(FA.autoNextDate('2026-11-20', '2026-10-28', 1), '2026-11-13');
-  assert.equal(FA.autoNextDate('2026-11-01', '2026-10-28', 2), '2026-10-30'); // 7 days before is already past
+test('autoNextDate plans the follow-up 5 days before the due date', () => {
+  assert.equal(FA.autoNextDate('2026-11-20', '2026-10-28', 1), '2026-11-15');
+  assert.equal(FA.autoNextDate('2026-11-01', '2026-10-28', 2), '2026-10-30'); // 5 days before is already past
   assert.equal(FA.autoNextDate('2026-10-01', '2026-10-28', 1), '2026-10-29'); // overdue
   assert.equal(FA.autoNextDate('', '2026-10-28', 2), '2026-10-30'); // no due date
 });
@@ -348,7 +394,7 @@ test('noteErpClear: keeps a later date someone set, and moves an earlier one out
   const earlier = erpParty({ nextDate: '2026-12-02' });
   earlier.bills[1].policyDate = '2027-01-15';
   FA.noteErpClear(earlier, { date: '2026-11-30', today: '2026-11-30', bills: [{ amount: 1 }], money: rupees });
-  assert.equal(earlier.nextDate, '2027-01-08', 'a week before the new bill is due');
+  assert.equal(earlier.nextDate, '2027-01-10', '5 days before the new bill is due');
 });
 
 test('noteErpClear: all dues cleared closes the follow-up; nothing cleared changes nothing; Case / PPL stays off the schedule', () => {

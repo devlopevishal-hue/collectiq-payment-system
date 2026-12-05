@@ -274,7 +274,8 @@
       next = '';
       finalRemark = finalRemark || `Full payment ${money(payAmount)} received (${payMode} ref: ${payRef}). All dues cleared.`;
     } else {
-      next = text(input.nextDate) || input.defaultNext || defaultNextDate(text(input.today) || text(input.date));
+      // Planned from the bills still open now, after this payment.
+      next = text(input.nextDate) || input.defaultNext || nextAfterPayment(marka.bills, { today: text(input.today) || text(input.date) });
       finalRemark = finalRemark || `Payment ${money(payAmount)} received (${payMode} ref: ${payRef}); ${money(stillDue)} still due.`;
     }
 
@@ -491,14 +492,26 @@
     return { entry };
   }
 
-  // Next follow-up date for a party: 7 days before its due date, so calls start
+  // Next follow-up date for a party: 5 days before its due date, so calls start
   // before the bill falls due. Never earlier than `minDays` from today (an
   // already-close or overdue due date falls back to that).
-  const DAYS_BEFORE_DUE = 7;
+  const DAYS_BEFORE_DUE = 5;
   function autoNextDate(dueDate, todayIso, minDays = 0) {
     const min = addDays(todayIso, minDays);
     const target = ISO_DATE.test(text(dueDate)) ? addDays(dueDate, -DAYS_BEFORE_DUE) : '';
     return target && target > min ? target : min;
+  }
+
+  // Next follow-up after a payment, from the bills it leaves open: 5 days before
+  // the next bill falls due, or 2 days ahead while a bill is still due. '' when
+  // nothing is left to collect. Changes nothing, so the form can show the date
+  // while the payment is being entered.
+  function nextAfterPayment(bills, { allocations = [], payAmount = 0, today }) {
+    const paid = new Map();
+    (allocations || []).forEach(a => paid.set(String(a.billId), (paid.get(String(a.billId)) || 0) + (Number(a.amount) || 0)));
+    if (outstanding({ bills }) - (Number(payAmount) || 0) <= 0) return '';
+    const left = (bills || []).map(b => ({ ...b, balance: (Number(b.balance) || 0) - (paid.get(String(b.id)) || 0) }));
+    return autoNextDate(fmsCycle(left).base, today, DEFAULT_NEXT_DAYS);
   }
 
   // The bill the FMS steps run from: the open bill due first. `base` is its due
@@ -567,7 +580,7 @@
     return { entry, total, next };
   }
 
-  const api = { applyCaseFollowup, resumeCaseFollowup, CASE_STATUS, applyPtpFollowup, checkFollowupDates, defaultNextDate, DEFAULT_NEXT_DAYS, autoNextDate, DAYS_BEFORE_DUE, applyPaymentFollowup, applyComplaintFollowup, completeFmsTask, FMS_DEFINITIONS, CONTACT_MODES, PAY_MODES, COMPLAINT_STATUS, noteErpClear, fmsCycle, fmsDoneInCycle };
+  const api = { applyCaseFollowup, resumeCaseFollowup, CASE_STATUS, applyPtpFollowup, checkFollowupDates, defaultNextDate, DEFAULT_NEXT_DAYS, autoNextDate, nextAfterPayment, DAYS_BEFORE_DUE, applyPaymentFollowup, applyComplaintFollowup, completeFmsTask, FMS_DEFINITIONS, CONTACT_MODES, PAY_MODES, COMPLAINT_STATUS, noteErpClear, fmsCycle, fmsDoneInCycle };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FollowupActions = api;
 })(typeof window !== 'undefined' ? window : globalThis);
