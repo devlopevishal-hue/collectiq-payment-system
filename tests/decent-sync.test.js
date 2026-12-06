@@ -102,3 +102,17 @@ test('unknown actions are refused', async () => {
   assert.equal((await s.app({ action: 'deliver' })).status, 400);
   assert.equal((await s.pc({ action: 'request' })).status, 400);
 });
+
+test('the button is checked by the database: admin, or staff given the Decent sync permission', () => {
+  const fn = src.split('// --- end of rules')[1];
+  assert.match(fn, /rpc\('cq_can_decent_sync'\)/);
+  assert.doesNotMatch(fn, /rpc\('cq_is_admin'\)/);
+  const sql = fs.readFileSync(path.join(__dirname, '../supabase/decent-sync.sql'), 'utf8');
+  assert.match(sql, /add column if not exists decent_sync boolean not null default false/);
+  assert.match(sql, /function public\.cq_can_decent_sync\(\)/);
+  assert.match(sql, /public\.cq_is_admin\(\)\s+or\s+exists/);
+  assert.match(sql, /user_id = auth\.uid\(\) and active and decent_sync/);
+  assert.match(sql, /revoke execute on function public\.cq_can_decent_sync\(\) from public, anon/);
+  assert.match(sql, /grant execute on function public\.cq_can_decent_sync\(\) to authenticated/);
+  assert.doesNotMatch(sql, /@/, 'no staff email in the public repo');
+});

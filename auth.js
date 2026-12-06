@@ -24,8 +24,17 @@
       role: row.role || 'user',
       followperName: row.followper_name || (row.role === 'admin' ? 'all' : ''),
       active: row.active !== false,
-      hasLogin: !!row.user_id
+      hasLogin: !!row.user_id,
+      // Set by an admin in the database only (see supabase/decent-sync.sql).
+      decentSync: row.decent_sync === true
     };
+  }
+
+  // "Sync from Decent": admins and Super Doers, and staff given that one
+  // permission. The decent-sync function checks the same in the database.
+  function canDecentSync(user) {
+    if (!user) return false;
+    return user.role === 'admin' || user.role === 'superuser' || user.decentSync === true;
   }
 
   function generatePassword(length = 10, random) {
@@ -147,7 +156,7 @@
     };
   }
 
-  const api = { create, toUser, generatePassword, isNetworkError, DEFAULT_DOMAIN };
+  const api = { create, toUser, canDecentSync, generatePassword, isNetworkError, DEFAULT_DOMAIN };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CollectIQAuth = api;
 })(typeof window !== 'undefined' ? window : globalThis);

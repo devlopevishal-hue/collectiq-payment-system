@@ -8,7 +8,7 @@ const DS_TIMEOUT_MS = 3 * 60 * 1000;
 const DS_PC_SILENT = 90; // seconds without a sign from the office PC
 
 function decentSyncOn() {
-  return !!liveDbConfig().decentSync && isAdminUser();
+  return !!liveDbConfig().decentSync && CollectIQAuth.canDecentSync(currentUser);
 }
 function showDecentButtons() {
   document.querySelectorAll('.decent-sync-btn').forEach(b => { b.style.display = decentSyncOn() ? '' : 'none'; });
@@ -31,7 +31,7 @@ function dsPlan() {
 }
 
 async function openDecentSync() {
-  if (!decentSyncOn()) return toast('❌ Only an admin can sync payments from Decent.', 6000);
+  if (!decentSyncOn()) return toast('❌ You do not have permission to sync payments from Decent.', 6000);
   if (DS.stage === 'saving') return openModal('decentSyncModal');
   const run = ++DS.run;
   const mine = () => run === DS.run && document.getElementById('decentSyncModal').classList.contains('open');

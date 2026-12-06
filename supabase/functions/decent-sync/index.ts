@@ -135,8 +135,8 @@ Deno.serve(async req => {
       });
       const { data: caller } = await asCaller.auth.getUser();
       if (!caller || !caller.user) return reply(401, { error: 'Please log in again.' });
-      const { data: isAdmin, error } = await asCaller.rpc('cq_is_admin');
-      if (error || !isAdmin) return reply(403, { error: 'Only an admin can sync payments from Decent.' });
+      const { data: allowed, error } = await asCaller.rpc('cq_can_decent_sync');
+      if (error || !allowed) return reply(403, { error: 'You do not have permission to sync payments from Decent.' });
       who = caller.user.email || '';
     }
 

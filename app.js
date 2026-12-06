@@ -446,7 +446,7 @@ async function handleLoginSubmit(e) {
 // After a login (or a saved login when the app opens): show the person's
 // screens, open the live database with their login, load the staff list.
 function openSignedInSession(user) {
-  currentUser = { email: user.email, role: user.role, followperName: user.followperName };
+  currentUser = { email: user.email, role: user.role, followperName: user.followperName, decentSync: user.decentSync === true };
   window.currentUser = currentUser;
   localSet('collectiq_current_user', JSON.stringify(currentUser));
   signedIn = true;

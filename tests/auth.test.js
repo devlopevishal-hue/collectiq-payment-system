@@ -76,7 +76,7 @@ test('signs in with an email, the part before @, or the doer name', async () => 
   for (const login of ['surendra@collectiq.com', 'Surendra', ' surendra ']) {
     const c = fakeClient({ logins: LOGINS(), staff: STAFF });
     const user = await A.create(c).signIn(login, 'Secret#123');
-    assert.deepEqual(user, { email: 'surendra@collectiq.com', role: 'user', followperName: 'Surendra', active: true, hasLogin: true });
+    assert.deepEqual(user, { email: 'surendra@collectiq.com', role: 'user', followperName: 'Surendra', active: true, hasLogin: true, decentSync: false });
   }
   const c = fakeClient({ logins: LOGINS(), staff: STAFF });
   assert.equal((await A.create(c).signIn('Ravi Kant Sharma', 'Ravi#4567')).email, 'ravi.sharma@collectiq.com');
@@ -139,4 +139,24 @@ test('generated passwords are long enough and avoid look-alike characters', () =
   const pw = A.generatePassword(10, bytes => bytes.forEach((_, i) => { bytes[i] = (n++ * 37) % 256; }));
   assert.equal(pw.length, 10);
   assert.doesNotMatch(pw, /[0O1lI]/);
+});
+
+test('"Sync from Decent" is for admins and for staff given that one permission', () => {
+  assert.equal(A.toUser({ email: 'a@x', role: 'crm', decent_sync: true }).decentSync, true);
+  assert.equal(A.toUser({ email: 'a@x', role: 'crm', decent_sync: false }).decentSync, false);
+  assert.equal(A.toUser({ email: 'a@x', role: 'crm' }).decentSync, false, 'before the column exists');
+  assert.equal(A.toUser({ email: 'a@x', role: 'crm', decent_sync: 'yes' }).decentSync, false, 'only a real true counts');
+  assert.equal(A.canDecentSync({ role: 'admin' }), true);
+  assert.equal(A.canDecentSync({ role: 'superuser' }), true);
+  assert.equal(A.canDecentSync({ role: 'crm', decentSync: true }), true);
+  assert.equal(A.canDecentSync({ role: 'crm' }), false);
+  assert.equal(A.canDecentSync({ role: 'user', decentSync: 'true' }), false);
+  assert.equal(A.canDecentSync(null), false);
+});
+
+test('saving a staff member leaves their Decent sync permission as it is', async () => {
+  const c = fakeClient({ logins: LOGINS(), staff: STAFF });
+  await A.create(c).saveStaff({ email: 'surendra@collectiq.com', role: 'crm', followperName: 'Surendra', decentSync: true });
+  const row = c.staff.find(r => r.email === 'surendra@collectiq.com');
+  assert.equal('decent_sync' in row, false, 'only an admin sets it in the database');
 });
