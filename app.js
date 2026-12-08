@@ -838,6 +838,16 @@ function autoNextDate(m, minDays) {
   return FollowupActions.autoNextDate(oldestDueDate(m), iso(today), minDays);
 }
 
+// Next follow-up the Follow-up page shows: 5 days before the due date while
+// nothing is due yet (FollowupActions.shownNextDate). Display only.
+function nextOf(m) {
+  return FollowupActions.shownNextDate({
+    nextDate: m.nextDate, dueDate: oldestDueDate(m), lastDate: m.lastDate,
+    alreadyDue: alreadyDueAmount(m), outstanding: totalOutstanding(m), casePpl: m.casePpl,
+    lastStatus: m.lastStatus, ptp: m.ptp, today: iso(today)
+  });
+}
+
 function followUpCount(m) {
   return (m.history || []).filter(h => h.type === 'followup').length;
 }
@@ -1123,18 +1133,20 @@ const FILTER_STATUSES = { locked: 'GP locked', overdue: 'Overdue', today: 'Due t
 function filterDateOf(m) {
   if (F.dateField === 'due') return oldestDueDate(m);
   if (F.dateField === 'last') return m.lastDate || '';
-  return m.nextDate || '';
+  return nextOf(m) || '';
 }
 
 // One status per party, the same one the STATUS column shows.
 function statusOf(m) {
-  return ListFilters.partyStatus({ locked: isLocked(m), nextDate: m.nextDate, daysPast: m.nextDate ? days(m.nextDate) : 0 });
+  const next = nextOf(m);
+  return ListFilters.partyStatus({ locked: isLocked(m), nextDate: next, daysPast: next ? days(next) : 0 });
 }
 
 // Follow-up schedule tab from the next follow-up date alone: a GP-locked party
 // whose next follow-up is in the future is Upcoming, not Overdue.
 function followupTabOf(m) {
-  return ListFilters.scheduleTab(ListFilters.partyStatus({ locked: false, nextDate: m.nextDate, daysPast: m.nextDate ? days(m.nextDate) : 0 }));
+  const next = nextOf(m);
+  return ListFilters.scheduleTab(ListFilters.partyStatus({ locked: false, nextDate: next, daysPast: next ? days(next) : 0 }));
 }
 
 function matchesStatus(m, status) {
@@ -1968,7 +1980,7 @@ function scheduleTabClick(name) {
 function scheduleDashHtml(active, tabOf) {
   const s = ModuleSummary.scheduleSummary(active.map(m => ({
     tab: tabOf.get(m),
-    nextDate: m.nextDate,
+    nextDate: nextOf(m),
     alreadyDue: alreadyDueAmount(m),
     outstanding: totalOutstanding(m),
     history: m.history
@@ -2003,7 +2015,7 @@ const SCHED_DETAIL_META = {
 function scheduleDetailData() {
   const t = iso(today);
   const parties = ModuleSummary.scheduleDetails(filtered().filter(m => !m.casePpl).map(m => ({
-    id: m.id, m, tab: followupTabOf(m), nextDate: m.nextDate, alreadyDue: alreadyDueAmount(m), outstanding: totalOutstanding(m)
+    id: m.id, m, tab: followupTabOf(m), nextDate: nextOf(m), alreadyDue: alreadyDueAmount(m), outstanding: totalOutstanding(m)
   })), t);
   // Today's work also counts parties that paid in full today (same as the card).
   const work = ModuleSummary.scheduleDetails(filtered(markas).filter(m => !m.casePpl).map(m => ({ id: m.id, m, history: m.history })), t);
@@ -2118,6 +2130,7 @@ function schedule() {
   if (tab === 'due' || tab === 'overdue' || tab === 'upcoming') list = inTab(tab);
 
   const { col, dir } = SORTS.schedule;
+  const nx = new Map(list.map(m => [m, nextOf(m)]));
   list.sort((a, b) => {
     let va, vb;
     if (col === 'marka') { va = a.marka; vb = b.marka; }
@@ -2127,10 +2140,10 @@ function schedule() {
     else if (col === 'balance') { va = totalOutstanding(a); vb = totalOutstanding(b); }
     else if (col === 'owner') { va = ownerOf(a); vb = ownerOf(b); }
     else if (col === 'count') { va = followUpCount(a); vb = followUpCount(b); }
-    else if (col === 'nextDate') { va = a.nextDate || '9999-12-31'; vb = b.nextDate || '9999-12-31'; }
+    else if (col === 'nextDate') { va = nx.get(a) || '9999-12-31'; vb = nx.get(b) || '9999-12-31'; }
     else if (col === 'lastDate') { va = a.lastDate || ''; vb = b.lastDate || ''; }
     else if (col === 'status') {
-      const getStatusRank = m => isLocked(m) ? 0 : !m.nextDate ? 4 : days(m.nextDate) > 0 ? 1 : days(m.nextDate) === 0 ? 2 : 3;
+      const getStatusRank = m => { const n = nx.get(m); return isLocked(m) ? 0 : !n ? 4 : days(n) > 0 ? 1 : days(n) === 0 ? 2 : 3; };
       va = getStatusRank(a); vb = getStatusRank(b);
     } else {
       va = a.marka; vb = b.marka;
@@ -2150,7 +2163,8 @@ function schedule() {
   
   document.getElementById('scheduleTable').innerHTML = pageList.length ? pageList.map(m => {
     const locked = isLocked(m);
-    const d = days(m.nextDate);
+    const next = nextOf(m);
+    const d = days(next);
     const oldest = oldestDueDate(m);
     let badge;
     const out = totalOutstanding(m);
@@ -2158,7 +2172,7 @@ function schedule() {
       badge = `<span class="status advance" style="background:#e8f4ef; color:#087454; font-weight:800; border:1px solid #c0e7d5;">ADVANCE (${money(Math.abs(out))})</span>`;
     } else if (locked) {
       badge = `<span class="status overdue" style="background:#faeceb; color:#c44d48; font-weight:800; border:1px solid #f5c6cb;">⊘ GP LOCKED (${days(oldest)}d)</span>`;
-    } else if (!m.nextDate) {
+    } else if (!next) {
       badge = '<span class="status closed">CLOSED</span>';
     } else if (d > 0) {
       badge = `<span class="status overdue">OVERDUE (${d}d)</span>`;
@@ -2198,7 +2212,7 @@ function schedule() {
         <td class="money col-balance" data-label="Total Outstanding"><span class="m-val">${balDisplay}</span></td>
         <td class="col-owner" data-label="Followper"><span class="m-val">${escapeHtml(ownerOf(m))}</span></td>
         <td class="col-count hide-on-mobile" data-label="Follow-ups"><span class="m-val">${followUpCount(m)}</span></td>
-        <td class="col-next" data-label="Next Follow-up"><span class="m-val font-bold">${fmt(m.nextDate)}</span></td>
+        <td class="col-next" data-label="Next Follow-up"><span class="m-val font-bold">${fmt(next)}</span></td>
         <td class="col-last hide-on-mobile" data-label="Last Contact"><span class="m-val">${fmt(m.lastDate)}</span></td>
         <td class="col-status hide-on-mobile">${badge}</td>
         <td class="col-actions">

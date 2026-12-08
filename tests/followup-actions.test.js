@@ -311,6 +311,34 @@ test('defaultNextDate: the form opens 5 days before the due date, else 2 days ah
   assert.equal(FA.defaultNextDate('2026-12-08'), '2026-12-10');
 });
 
+test('shownNextDate: nothing due shows 5 days before the due date until a follow-up is done from that day', () => {
+  const p = extra => ({ nextDate: '2026-12-05', dueDate: '2026-12-16', lastDate: '2026-12-04', alreadyDue: 0, outstanding: 2081897, ...extra });
+  assert.equal(FA.shownNextDate(p()), '2026-12-11'); // staff's earlier date is not shown
+  assert.equal(FA.shownNextDate(p({ nextDate: '2026-12-14' })), '2026-12-11'); // nor a later one
+  assert.equal(FA.shownNextDate(p({ nextDate: '' })), '2026-12-11');
+  assert.equal(FA.shownNextDate(p({ lastDate: '2026-12-11', nextDate: '2026-12-14' })), '2026-12-14'); // done on the day: staff's date
+  assert.equal(FA.shownNextDate(p({ lastDate: '2026-12-12', nextDate: '2026-12-14' })), '2026-12-14');
+  assert.equal(FA.shownNextDate(p({ dueDate: '2026-12-10', lastDate: '' })), '2026-12-05'); // the call day has passed: still shown, so it is overdue
+});
+
+test('shownNextDate: a running Promise to Pay keeps its saved date; after the promise day or a payment the rule is back', () => {
+  const p = extra => ({ nextDate: '2026-12-09', dueDate: '2027-02-01', lastDate: '2026-12-04', alreadyDue: 0, outstanding: 500000,
+    lastStatus: 'Promise to Pay', ptp: '2026-12-09', today: '2026-12-08', ...extra });
+  assert.equal(FA.shownNextDate(p()), '2026-12-09');
+  assert.equal(FA.shownNextDate(p({ today: '2026-12-09' })), '2026-12-09'); // the promise day itself
+  assert.equal(FA.shownNextDate(p({ today: '2026-12-10' })), '2027-01-27'); // promise day passed
+  assert.equal(FA.shownNextDate(p({ lastStatus: 'Payment Received' })), '2027-01-27'); // paid early
+  assert.equal(FA.shownNextDate(p({ nextDate: '' })), '2026-12-09');
+});
+
+test('shownNextDate: the saved date stays when a bill is due, nothing is owed, a Case/PPL, or no due date', () => {
+  const p = extra => ({ nextDate: '2026-12-07', dueDate: '2026-12-01', lastDate: '2026-12-03', alreadyDue: 130415, outstanding: 1430280, ...extra });
+  assert.equal(FA.shownNextDate(p()), '2026-12-07');
+  assert.equal(FA.shownNextDate(p({ dueDate: '2026-12-16', alreadyDue: 0, outstanding: 0 })), '2026-12-07');
+  assert.equal(FA.shownNextDate(p({ dueDate: '2026-12-16', alreadyDue: 0, casePpl: true, nextDate: '' })), '');
+  assert.equal(FA.shownNextDate(p({ dueDate: '', alreadyDue: 0 })), '2026-12-07');
+});
+
 test('checkFollowupDates: next date is required and must be in the future; promise cannot be in the past', () => {
   const today = '2026-11-01';
   assert.match(FA.checkFollowupDates({ today, nextDate: '', isPtp: false }), /required/);

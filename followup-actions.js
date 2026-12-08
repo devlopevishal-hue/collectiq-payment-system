@@ -504,6 +504,21 @@
     return target && target > min ? target : min;
   }
 
+  // Next follow-up the lists show. While nothing is due yet, the party is called
+  // 5 days before its first due date, whatever date was saved, until someone
+  // follows up from that day; then the saved date shows. A running Promise to
+  // Pay (promise day not passed, no payment since) also keeps the saved date.
+  // Otherwise the saved date shows. Display only: nothing is saved.
+  function shownNextDate({ nextDate, dueDate, lastDate, alreadyDue, outstanding, casePpl, lastStatus, ptp, today }) {
+    const saved = text(nextDate);
+    const due = text(dueDate);
+    if (casePpl || !(Number(outstanding) > 0) || Number(alreadyDue) > 0 || !ISO_DATE.test(due)) return saved;
+    const promise = text(ptp);
+    if (/promise to pay/i.test(text(lastStatus)) && ISO_DATE.test(promise) && promise >= text(today)) return saved || promise;
+    const planned = addDays(due, -DAYS_BEFORE_DUE);
+    return text(lastDate) >= planned ? saved : planned;
+  }
+
   // Next follow-up after a payment, from the bills it leaves open: 5 days before
   // the next bill falls due, or 2 days ahead while a bill is still due. '' when
   // nothing is left to collect. Changes nothing, so the form can show the date
@@ -582,7 +597,7 @@
     return { entry, total, next };
   }
 
-  const api = { applyCaseFollowup, resumeCaseFollowup, CASE_STATUS, applyPtpFollowup, checkFollowupDates, defaultNextDate, DEFAULT_NEXT_DAYS, autoNextDate, nextAfterPayment, DAYS_BEFORE_DUE, applyPaymentFollowup, applyComplaintFollowup, completeFmsTask, FMS_DEFINITIONS, CONTACT_MODES, PAY_MODES, COMPLAINT_STATUS, noteErpClear, fmsCycle, fmsDoneInCycle };
+  const api = { applyCaseFollowup, resumeCaseFollowup, CASE_STATUS, applyPtpFollowup, checkFollowupDates, defaultNextDate, DEFAULT_NEXT_DAYS, autoNextDate, shownNextDate, nextAfterPayment, DAYS_BEFORE_DUE, applyPaymentFollowup, applyComplaintFollowup, completeFmsTask, FMS_DEFINITIONS, CONTACT_MODES, PAY_MODES, COMPLAINT_STATUS, noteErpClear, fmsCycle, fmsDoneInCycle };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FollowupActions = api;
 })(typeof window !== 'undefined' ? window : globalThis);
