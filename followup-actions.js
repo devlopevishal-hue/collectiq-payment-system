@@ -57,9 +57,11 @@
   // date, so no plan is saved in the past. A promise date cannot be in the
   // past either: the form used to open with the party's old promise date, and
   // PTP copies it into the next date.
+  // The form opens 5 days before the party's first due date, or 2 days ahead
+  // when that is already close or past.
   const DEFAULT_NEXT_DAYS = 2;
-  function defaultNextDate(todayIso) {
-    return addDays(todayIso, DEFAULT_NEXT_DAYS);
+  function defaultNextDate(todayIso, dueDate) {
+    return autoNextDate(dueDate, todayIso, DEFAULT_NEXT_DAYS);
   }
 
   function checkFollowupDates({ today, promiseDate, nextDate, isPtp, nextRequired = true }) {

@@ -4871,9 +4871,11 @@ function openFollowup(markaId) {
   promiseEl.value = m.ptp && m.ptp >= iso(today) ? m.ptp : '';
   promiseEl.min = iso(today);
   
-  // Next follow-up: 2 days ahead by default; only future dates can be picked.
+  // Next follow-up: 5 days before the first due date (2 days ahead when that
+  // is close or past); only future dates can be picked.
   const nextEl = document.getElementById('nextDate');
-  nextEl.value = FollowupActions.defaultNextDate(iso(today));
+  nextEl.value = FollowupActions.defaultNextDate(iso(today), oldest);
+  nextEl.dataset.planned = nextEl.value;
   nextEl.min = addDaysToIso(iso(today), 1);
   delete nextEl.dataset.picked;
   delete nextEl.dataset.fromPayment;
@@ -5374,7 +5376,7 @@ function toggleConditionalFields() {
     // Not a payment after all: drop the date that was planned from it.
     if (!isPayment && nextInput.dataset.fromPayment) {
       delete nextInput.dataset.fromPayment;
-      if (!nextInput.dataset.picked) nextInput.value = FollowupActions.defaultNextDate(iso(today));
+      if (!nextInput.dataset.picked) nextInput.value = nextInput.dataset.planned || FollowupActions.defaultNextDate(iso(today));
     }
   }
 

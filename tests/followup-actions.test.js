@@ -303,6 +303,14 @@ test('autoNextDate plans the follow-up 5 days before the due date', () => {
   assert.equal(FA.autoNextDate('', '2026-10-28', 2), '2026-10-30'); // no due date
 });
 
+test('defaultNextDate: the form opens 5 days before the due date, else 2 days ahead', () => {
+  assert.equal(FA.defaultNextDate('2026-12-04', '2026-12-16'), '2026-12-11'); // nothing due yet
+  assert.equal(FA.defaultNextDate('2026-12-08', '2026-12-12'), '2026-12-10'); // 5 days before is past: 2 days ahead
+  assert.equal(FA.defaultNextDate('2026-12-08', '2026-11-20'), '2026-12-10'); // already due: 2 days ahead
+  assert.equal(FA.defaultNextDate('2026-12-08', ''), '2026-12-10'); // no due date
+  assert.equal(FA.defaultNextDate('2026-12-08'), '2026-12-10');
+});
+
 test('checkFollowupDates: next date is required and must be in the future; promise cannot be in the past', () => {
   const today = '2026-11-01';
   assert.match(FA.checkFollowupDates({ today, nextDate: '', isPtp: false }), /required/);
